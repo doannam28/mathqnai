@@ -24,3 +24,6 @@ use App\Admin\Extensions\Form;
 Encore\Admin\Form::forget(['map', 'editor']);
 Form::extend('tinyEditor', TinyEditor::class);
 Form::extend('images', \App\Admin\Extensions\Form\Images::class);
+// MathJax configuration and library
+Admin::js('/packages/mathjax-config.js');
+Admin::js('https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js');

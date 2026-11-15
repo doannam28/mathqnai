@@ -1,9 +1,100 @@
+
+// Register custom MathLive plugin for TinyMCE
+document.body.style.setProperty('--keyboard-zindex', '200000');
+tinymce.PluginManager.add('mathlive', function (editor) {
+
+    editor.ui.registry.addButton('mathlive', {
+        text: '∑ Công thức toán',
+        tooltip: 'Chèn công thức toán học',
+
+        onAction: function () {
+
+            editor.windowManager.open({
+                title: 'Nhập công thức toán học',
+
+                size: 'large',
+
+                body: {
+                    type: 'panel',
+                    items: [
+                        {
+                            type: 'htmlpanel',
+                            html: `
+                                <div style="padding: 10px;">
+                                    <p style="margin-bottom: 12px;">
+                                        Nhập công thức bằng bàn phím toán học:
+                                    </p>
+
+                                    <math-field
+                                        id="mathlive-field"
+                                        virtual-keyboard-mode="onfocus"
+                                        style="
+                                            display: block;
+                                            width: 100%;
+                                            min-height: 90px;
+                                            padding: 12px;
+                                            border: 1px solid #ccc;
+                                            border-radius: 5px;
+                                            font-size: 22px;
+                                        "
+                                    ></math-field>
+
+                                    <p style="color: #777; margin-top: 10px;">
+                                        Ví dụ: phân số, căn bậc hai,
+                                        số mũ, tích phân...
+                                    </p>
+                                </div>
+                            `
+                        }
+                    ]
+                },
+
+                buttons: [
+                    {
+                        type: 'cancel',
+                        text: 'Hủy'
+                    },
+                    {
+                        type: 'submit',
+                        text: 'Chèn công thức',
+                        primary: true
+                    }
+                ],
+
+                onSubmit: function (api) {
+
+                    const mathField = editor.getContainer()
+                        .ownerDocument
+                        .querySelector('.tox-dialog #mathlive-field');
+
+                    if (!mathField) {
+                        return;
+                    }
+
+                    const latex = mathField.getValue('latex').trim();
+
+                    if (!latex) {
+                        return;
+                    }
+
+                    // Insert LaTeX into TinyMCE
+                    editor.undoManager.transact(function () {
+                        editor.insertContent('\\(' + latex + '\\)');
+                    });
+
+                    api.close();
+                }
+            });
+        }
+    });
+
+});
 function initEditor() {
     tinymce.remove();
     tinymce.init({
         selector: '.editor',
-        plugins: 'link image code autoresize table lists',
-        toolbar: 'blocks | code | undo redo | link image | bold italic | alignleft aligncenter alignright | bullist numlist outdent indent | removeformat | table',
+        plugins: 'link image code autoresize table lists mathlive',
+        toolbar: 'blocks | code | undo redo | link image mathlive | bold italic | alignleft aligncenter alignright | bullist numlist outdent indent | removeformat | table',
         min_height: 300,
         max_height: 400,
         placeholder: 'Nhập nội dung bài viết',

@@ -14,7 +14,7 @@ use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-
+use Encore\Admin\Admin;
 class QuestionController extends BaseAdminController
 {
     /**
@@ -114,6 +114,42 @@ class QuestionController extends BaseAdminController
      */
     protected function grid()
     {
+        // Render công thức toán học bằng MathJax
+        Admin::script(<<<'JS'
+
+    function renderMathJaxGrid() {
+        if (!window.MathJax || !window.MathJax.typesetPromise) {
+            return;
+        }
+
+        const elements = document.querySelectorAll('.mathjax-content');
+
+        if (!elements.length) {
+            return;
+        }
+
+        MathJax.typesetClear(Array.from(elements));
+
+        MathJax.typesetPromise(Array.from(elements))
+            .catch(function (error) {
+                console.error('MathJax error:', error);
+            });
+    }
+
+    // Render lần đầu
+    $(function () {
+        renderMathJaxGrid();
+    });
+
+    // Render lại khi PJAX tải dữ liệu mới
+    $(document)
+        .off('pjax:end.mathjax')
+        .on('pjax:end.mathjax', function () {
+            renderMathJaxGrid();
+        });
+
+    JS);
+
 
         \Admin::css('/assets/css/admin-question.css');
         $grid = new Grid(new Question());
@@ -149,7 +185,7 @@ class QuestionController extends BaseAdminController
         $grid->column('content', __('Câu hỏi'))
             ->display(function ($content) {
                 return '
-            <div class="question-content">
+            <div class="question-content mathjax-content">
                 '.$content.'
             </div>
         ';
