@@ -106,7 +106,7 @@ class KeysController extends BaseAdminController
 
             $form->select('taxonomyitem_id', 'Danh mục toán')
                 ->options(
-                    \App\Models\Taxonomyitem::where('taxonomy_id', 1)
+                    \App\Models\TaxonomyItem::where('taxonomy_id', 1)
                         ->pluck('name', 'id')
                 )
                 ->required();

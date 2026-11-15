@@ -95,7 +95,7 @@ return [
     | If your page is going to be accessed via https, set it to `true`.
     |
     */
-    'https' => env('ADMIN_HTTPS', false),
+    'https' => env('ADMIN_HTTPS', true),
 
     /*
     |--------------------------------------------------------------------------
@@ -133,7 +133,7 @@ return [
 
         // Redirect to the specified URI when user is not authorized.
         'redirect_to' => 'auth/login',
-
+        'redirect_after_login' => 'user',
         // The URIs that should be excluded from authorization.
         'excepts' => [
             'auth/login',

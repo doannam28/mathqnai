@@ -123,7 +123,7 @@ class QuestionController extends BaseAdminController
         $grid->filter(function ($filter) {
             $filter->disableIdFilter();
             $filter->equal('level', __('Level'))->select([0 => 'Dễ', 1 => 'Trung bình', 2 => 'Khó']);
-            $filter->equal('cat_id', __('Danh mục toán'))->select( \App\Models\Taxonomyitem::where('taxonomy_id', 1)
+            $filter->equal('cat_id', __('Danh mục toán'))->select( \App\Models\TaxonomyItem::where('taxonomy_id', 1)
                 ->pluck('name', 'id'));
         });
 
@@ -220,7 +220,7 @@ class QuestionController extends BaseAdminController
             ->required();
         $form->select('cat_id', 'Danh mục toán')
             ->options(
-                \App\Models\Taxonomyitem::where('taxonomy_id', 1)
+                \App\Models\TaxonomyItem::where('taxonomy_id', 1)
                     ->pluck('name', 'id')
             )
             ->required();

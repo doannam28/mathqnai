@@ -16,7 +16,7 @@ class KeysTag extends Model
 
     public function taxonomyitem()
     {
-        return $this->belongsTo(Taxonomyitem::class, 'taxonomyitem_id');
+        return $this->belongsTo(TaxonomyItem::class, 'taxonomyitem_id');
     }
 
     public function key()
