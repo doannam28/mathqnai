@@ -24,6 +24,8 @@ Route::group([
     $router->resource('category', \App\Admin\Controllers\CategoryController::class);
     $router->resource('mau-de-thi', \App\Admin\Controllers\KeysController::class);
     $router->resource('menus', \App\Admin\Controllers\MenuController::class);
+    $router->get('questions/import', [\App\Admin\Controllers\QuestionController::class, 'import']);
+    $router->post('questions/import', [\App\Admin\Controllers\QuestionController::class, 'importStore']);
     $router->resource('questions', \App\Admin\Controllers\QuestionController::class);
     $router->resource('tags', \App\Admin\Controllers\TagController::class);
     $router->resource('exams', \App\Admin\Controllers\ExamsController::class);
