@@ -86,6 +86,9 @@
             return;
         }
 
+        // Tránh nhân đôi handler khi trang admin được tải lại bằng PJAX
+        $(document).off('.examBuilder');
+
         var keyConfigs = readJson($builder, 'data-keys-config');
         var questionOptions = readJson($builder, 'data-questions-by-cat');
         var existingExamQuestionsByCat = readJson($builder, 'data-existing-exam-questions-by-cat');
@@ -153,6 +156,19 @@
                 var value = $(this).val();
 
                 if (String(exceptCatId) !== currentCatId && value) {
+                    selected.push(String(value));
+                }
+            });
+
+            return selected;
+        }
+
+        function getSelectedTitleNumbers() {
+            var selected = [];
+
+            $('select.title-select').each(function () {
+                var value = $(this).val();
+                if (value) {
                     selected.push(String(value));
                 }
             });
@@ -255,38 +271,50 @@
             updateTitleOptions();
         }
 
-        $(document).on('click', '.auto-fill-group', function () {
+        $(document).on('click.examBuilder', '.auto-fill-group', function () {
             var catId = String($(this).data('cat-id'));
             var $group = $('.exam-question-group[data-cat-id="' + catId + '"]');
-            var $selects = $group.find('select[name*="[question_id]"]');
-            var currentSelected = getSelectedQuestionIds(catId);
-            var items = (questionOptions[String(catId)] || []).filter(function (item) {
-                return currentSelected.indexOf(String(item.id)) === -1;
-            });
+            var $questionSelects = $group.find('select[name*="[question_id]"]');
+            var $titleSelects = $group.find('select.title-select');
+            var usedTitles = getSelectedTitleNumbers();
+            var items = shuffleArray(questionOptions[String(catId)] || []);
+            var availableTitles = [];
 
-            if (items.length < $selects.length) {
-                alert('Không đủ câu hỏi chưa dùng để tạo tự động cho nhóm này.');
-                return;
+            if (groupsCache.length) {
+                var totalQuestions = 0;
+                groupsCache.forEach(function (group) {
+                    totalQuestions += parseInt(group.number || 0, 10);
+                });
+
+                for (var title = 1; title <= totalQuestions; title++) {
+                    if (usedTitles.indexOf(String(title)) === -1) {
+                        availableTitles.push(String(title));
+                    }
+                }
             }
 
-            items = shuffleArray(items);
+            $questionSelects.each(function (index) {
+                var item = items[index];
+                $(this).val(item ? String(item.id) : '').trigger('change');
+            });
 
-            $selects.each(function (index) {
-                $(this).val(String(items[index].id)).trigger('change');
+            $titleSelects.each(function (index) {
+                $(this).val(availableTitles[index] ? String(availableTitles[index]) : '').trigger('change');
             });
 
             updateQuestionOptions();
+            updateTitleOptions();
         });
 
-        $(document).on('change', '#keys_id', function () {
+        $(document).on('change.examBuilder', '#keys_id', function () {
             renderBuilder();
         });
 
-        $(document).on('change', 'select[name*="[question_id]"]', function () {
+        $(document).on('change.examBuilder', 'select[name*="[question_id]"]', function () {
             updateQuestionOptions();
         });
 
-        $(document).on('change', 'select.title-select', function () {
+        $(document).on('change.examBuilder', 'select.title-select', function () {
             updateTitleOptions();
         });
 
@@ -300,4 +328,7 @@
     }
 
     $(bootstrapExamBuilder);
+    $(document)
+        .off('pjax:end.examBuilder')
+        .on('pjax:end.examBuilder', bootstrapExamBuilder);
 })(jQuery);

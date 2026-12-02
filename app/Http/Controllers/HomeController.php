@@ -17,6 +17,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Collection;
+use App\Services\ExamExplanationService;
 
 class HomeController extends Controller
 {
@@ -309,6 +311,206 @@ class HomeController extends Controller
         }
 
         return (string) $normalized;
+    }
+
+    protected function extractQuestionImagePaths(?string $html): array
+    {
+        $html = trim((string) $html);
+        if ($html === '') {
+            return [];
+        }
+
+        preg_match_all('/<img[^>]+src=["\']([^"\']+)["\']/i', $html, $matches);
+        $sources = $matches[1] ?? [];
+        if (empty($sources)) {
+            return [];
+        }
+
+        $paths = [];
+        foreach ($sources as $source) {
+            $path = $this->normalizeQuestionImagePath((string) $source);
+            if ($path !== null && is_file($path)) {
+                $paths[] = $path;
+            }
+        }
+
+        return array_values(array_unique(array_slice($paths, 0, 2)));
+    }
+
+    protected function extractQuestionImageSources(?string $html): array
+    {
+        $html = trim((string) $html);
+        if ($html === '') {
+            return [];
+        }
+
+        preg_match_all('/<img[^>]+src=["\']([^"\']+)["\']/i', $html, $matches);
+        $sources = $matches[1] ?? [];
+        if (empty($sources)) {
+            return [];
+        }
+
+        $urls = [];
+        foreach ($sources as $source) {
+            $url = $this->normalizeQuestionImageSource((string) $source);
+            if ($url !== null) {
+                $urls[] = $url;
+            }
+        }
+
+        return array_values(array_unique(array_slice($urls, 0, 2)));
+    }
+
+    protected function normalizeQuestionImagePath(string $src): ?string
+    {
+        $src = trim($src);
+        if ($src === '') {
+            return null;
+        }
+
+        $parts = parse_url($src);
+        $path = $parts['path'] ?? $src;
+        $path = str_replace(['../', '..\\'], '', $path);
+        $path = ltrim($path, '/\\');
+
+        if ($path === '') {
+            return null;
+        }
+
+        $candidates = [
+            public_path($path),
+            public_path(ltrim($path, '/')),
+            public_path(str_replace('public/', '', $path)),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    protected function normalizeQuestionImageSource(string $src): ?string
+    {
+        $src = trim($src);
+        if ($src === '') {
+            return null;
+        }
+
+        if (preg_match('#^https?://#i', $src)) {
+            return $src;
+        }
+
+        $parts = parse_url($src);
+        $path = $parts['path'] ?? $src;
+        $path = str_replace(['../', '..\\'], '', $path);
+        $path = ltrim($path, '/\\');
+
+        if ($path === '') {
+            return null;
+        }
+
+        return '/' . $path;
+    }
+
+    protected function storeWrongAnswerExplanations(ExamAttempt $attempt, Collection $questions, array $wrongQuestionIds): void
+    {
+        $wrongQuestionIds = array_values(array_unique(array_filter($wrongQuestionIds, static fn ($value) => (int) $value > 0)));
+        if (empty($wrongQuestionIds)) {
+            return;
+        }
+
+        $subjectMap = TaxonomyItem::whereIn(
+            'id',
+            $questions->pluck('cat_id')->filter()->unique()->values()->all()
+        )
+            ->pluck('name', 'id')
+            ->toArray();
+
+        $questionMetaById = [];
+        foreach ($questions as $question) {
+            $questionId = (int) ($question->id ?? 0);
+            if ($questionId <= 0) {
+                continue;
+            }
+
+            $plainContent = trim(strip_tags((string) ($question->content ?? '')));
+            $plainTitle = trim((string) ($question->title ?? ''));
+            $questionText = trim($plainTitle . ($plainContent !== '' ? "\n" . $plainContent : ''));
+            $questionMetaById[$questionId] = [
+                'subject' => (string) ($subjectMap[$question->cat_id ?? 0] ?? 'Toán'),
+                'question' => $questionText,
+                'image_paths' => $this->extractQuestionImagePaths((string) ($question->content ?? '')),
+            ];
+        }
+
+        $savedResults = ExamResult::query()
+            ->where('attempt_id', $attempt->id)
+            ->whereIn('question_id', $wrongQuestionIds)
+            ->get(['id', 'question_id', 'answer', 'correct_answer', 'is_correct']);
+
+        if ($savedResults->isEmpty()) {
+            return;
+        }
+
+        try {
+            app(ExamExplanationService::class)->generateAndStore(
+                $attempt,
+                app(ExamExplanationService::class)->buildItemsFromResults($savedResults, $questionMetaById)
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    protected function buildReviewItems(ExamAttempt $attempt): array
+    {
+        $rows = DB::table('exam_results as er')
+            ->leftJoin('questions as q', 'er.question_id', '=', 'q.id')
+            ->leftJoin('exam_result_explanations as ex', 'er.id', '=', 'ex.exam_result_id')
+            ->where('er.attempt_id', $attempt->id)
+            ->where('er.is_correct', 0)
+            ->orderBy('er.id')
+            ->get([
+                'er.question_id',
+                'er.answer',
+                'er.correct_answer',
+                'q.title as question_title',
+                'q.content as question_content',
+                'q.cat_id',
+                'ex.explanation as explanation',
+            ]);
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $subjectMap = TaxonomyItem::whereIn(
+            'id',
+            $rows->pluck('cat_id')->filter()->unique()->values()->all()
+        )
+            ->pluck('name', 'id')
+            ->toArray();
+
+        return $rows->map(function ($row) use ($subjectMap) {
+            $questionTitle = trim((string) ($row->question_title ?? ''));
+            if ($questionTitle === '') {
+                $questionTitle = 'Câu hỏi #' . (int) ($row->question_id ?? 0);
+            }
+
+            return [
+                'question_id' => (int) ($row->question_id ?? 0),
+                'subject' => trim((string) ($subjectMap[$row->cat_id ?? 0] ?? 'Toán')),
+                'title' => $questionTitle,
+                'content' => trim(strip_tags((string) ($row->question_content ?? ''))),
+                'images' => $this->extractQuestionImageSources((string) ($row->question_content ?? '')),
+                'answer' => (string) ($row->answer ?? ''),
+                'correct_answer' => (string) ($row->correct_answer ?? ''),
+                'explanation' => trim((string) ($row->explanation ?? '')),
+            ];
+        })->values()->all();
     }
     public function kiem_tra_dau_vao()
     {
@@ -631,6 +833,9 @@ class HomeController extends Controller
                 'q.id',
                 'q.type',
                 'q.result',
+                'q.title',
+                'q.content',
+                'q.cat_id',
             ]);
 
         $totalQuestions = $questions->count();
@@ -655,6 +860,7 @@ class HomeController extends Controller
         ]);
 
         $resultRows = [];
+        $wrongQuestionIds = [];
         foreach ($questions as $question) {
             $submittedAnswer = $answers[$question->id] ?? '';
             $isCorrect = $this->answersMatch($question->type ?? 0, $question->result ?? '', $submittedAnswer);
@@ -663,6 +869,7 @@ class HomeController extends Controller
                 $correctCount++;
             } else {
                 $wrongCount++;
+                $wrongQuestionIds[] = (int) $question->id;
             }
 
             $resultRows[] = [
@@ -679,8 +886,14 @@ class HomeController extends Controller
         }
 
         if (!empty($resultRows)) {
+            DB::table('exam_results')->where('attempt_id', $attempt->id)->delete();
             DB::table('exam_results')->insert($resultRows);
         }
+
+        $controller = $this;
+        app()->terminating(function () use ($controller, $attempt, $questions, $wrongQuestionIds) {
+            $controller->storeWrongAnswerExplanations($attempt, $questions, $wrongQuestionIds);
+        });
 
         $attempt->update([
             'correct_count' => $correctCount,
@@ -702,6 +915,7 @@ class HomeController extends Controller
             'total_questions' => $totalQuestions,
             'redirect_url' => '/tai-khoan',
             'attempt_id' => $attempt->id,
+            'review_items' => $this->buildReviewItems($attempt),
         ]);
     }
 
@@ -735,7 +949,7 @@ class HomeController extends Controller
         }
 
         $questions = Question::withTrashed()
-            ->select(['id', 'type', 'result'])
+            ->select(['id', 'type', 'result', 'title', 'content', 'cat_id'])
             ->whereIn('id', $questionIds)
             ->get()
             ->keyBy('id');
@@ -787,6 +1001,7 @@ class HomeController extends Controller
         }
 
         $resultRows = [];
+        $wrongQuestionIds = [];
         foreach ($orderedQuestions as $question) {
             $submittedAnswer = $answers[$question->id] ?? '';
             $isCorrect = $this->answersMatch($question->type ?? 0, $question->result ?? '', $submittedAnswer);
@@ -795,6 +1010,7 @@ class HomeController extends Controller
                 $correctCount++;
             } else {
                 $wrongCount++;
+                $wrongQuestionIds[] = (int) $question->id;
             }
 
             $resultRows[] = [
@@ -811,8 +1027,14 @@ class HomeController extends Controller
         }
 
         if (!empty($resultRows)) {
+            DB::table('exam_results')->where('attempt_id', $attempt->id)->delete();
             DB::table('exam_results')->insert($resultRows);
         }
+
+        $controller = $this;
+        app()->terminating(function () use ($controller, $attempt, $orderedQuestions, $wrongQuestionIds) {
+            $controller->storeWrongAnswerExplanations($attempt, $orderedQuestions, $wrongQuestionIds);
+        });
 
         $attempt->update([
             'correct_count' => $correctCount,
@@ -836,6 +1058,7 @@ class HomeController extends Controller
             'total_questions' => $orderedQuestions->count(),
             'redirect_url' => '/lich-su-lam-bai',
             'attempt_id' => $attempt->id,
+            'review_items' => $this->buildReviewItems($attempt),
         ]);
     }
 
@@ -893,6 +1116,9 @@ class HomeController extends Controller
         $user = auth()->user();
         $filterType = Request::input('type', '');
         $filterTopic = Request::input('topic', '');
+        $selectedAttemptId = (int) Request::input('attempt_id', 0);
+        $selectedAttempt = null;
+        $selectedAttemptRows = collect();
 
         $attemptsQuery = ExamAttempt::query()
             ->where('user_id', $user->id)
@@ -920,6 +1146,31 @@ class HomeController extends Controller
             $subjectMap[$attempt->id] = $topic->name ?? 'Tổng hợp';
             $subjectIconMap[$attempt->id] = $topic->icon_name ?? 'calculate';
             $subjectColorMap[$attempt->id] = $topic->color ?? '#2563eb';
+        }
+
+        if ($selectedAttemptId > 0) {
+            $selectedAttempt = ExamAttempt::query()
+                ->where('id', $selectedAttemptId)
+                ->where('user_id', $user->id)
+                ->first();
+
+            if (!empty($selectedAttempt)) {
+                $selectedAttemptRows = DB::table('exam_results as er')
+                    ->leftJoin('questions as q', 'er.question_id', '=', 'q.id')
+                    ->leftJoin('exam_result_explanations as ex', 'er.id', '=', 'ex.exam_result_id')
+                    ->where('er.attempt_id', $selectedAttempt->id)
+                    ->orderBy('er.id')
+                    ->get([
+                        'er.id',
+                        'er.question_id',
+                        'er.answer',
+                        'er.correct_answer',
+                        'er.is_correct',
+                        'q.title as question_title',
+                        'q.content as question_content',
+                        'ex.explanation as explanation',
+                    ]);
+            }
         }
 
         if (!empty($attemptIds)) {
@@ -980,6 +1231,9 @@ class HomeController extends Controller
             'subjectMap' => $subjectMap,
             'subjectIconMap' => $subjectIconMap,
             'subjectColorMap' => $subjectColorMap,
+            'selectedAttempt' => $selectedAttempt,
+            'selectedAttemptRows' => $selectedAttemptRows,
+            'selectedAttemptId' => $selectedAttemptId,
         ]);
     }
 }

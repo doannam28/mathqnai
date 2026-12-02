@@ -39,26 +39,30 @@ class ExamsController extends BaseAdminController
         return $labels[(int) $level] ?? 'Khó';
     }
 
-    protected function buildQuestionOptionHtml(array $questionsByCat, $catId, $selectedValue): string
+    protected function buildQuestionOptionHtml(array $questionsByCat, $catId, $selectedValue, array $disabledValues = []): string
     {
         $items = $questionsByCat[$catId] ?? [];
         $html = '<option value="">-- Chọn câu hỏi --</option>';
+        $disabledValues = array_values(array_unique(array_map('strval', $disabledValues)));
 
         foreach ($items as $item) {
             $selected = (string) $item['id'] === (string) $selectedValue ? ' selected' : '';
-            $html .= '<option value="' . e($item['id']) . '"' . $selected . '>' . e($item['title']) . '</option>';
+            $disabled = in_array((string) $item['id'], $disabledValues, true) && (string) $item['id'] !== (string) $selectedValue ? ' disabled' : '';
+            $html .= '<option value="' . e($item['id']) . '"' . $selected . $disabled . '>' . e($item['title']) . '</option>';
         }
 
         return $html;
     }
 
-    protected function buildTitleOptionHtml(int $total, $selectedValue): string
+    protected function buildTitleOptionHtml(int $total, $selectedValue, array $disabledValues = []): string
     {
         $html = '<option value="">-- Chọn title --</option>';
+        $disabledValues = array_values(array_unique(array_map('strval', $disabledValues)));
 
         for ($i = 1; $i <= $total; $i++) {
             $selected = (string) $i === (string) $selectedValue ? ' selected' : '';
-            $html .= '<option value="' . $i . '"' . $selected . '>Câu ' . $i . '</option>';
+            $disabled = in_array((string) $i, $disabledValues, true) && (string) $i !== (string) $selectedValue ? ' disabled' : '';
+            $html .= '<option value="' . $i . '"' . $selected . $disabled . '>Câu ' . $i . '</option>';
         }
 
         return $html;
@@ -73,6 +77,23 @@ class ExamsController extends BaseAdminController
         $totalQuestions = 0;
         foreach ($groups as $group) {
             $totalQuestions += (int) ($group['number'] ?? 0);
+        }
+
+        $disabledQuestionIds = [];
+        $disabledTitles = [];
+        foreach ($existingExamQuestionsByCat as $rows) {
+            foreach ((array) $rows as $row) {
+                $questionId = (int) ($row['question_id'] ?? 0);
+                $titleOrder = (int) ($row['order'] ?? 0);
+
+                if ($questionId > 0) {
+                    $disabledQuestionIds[] = (string) $questionId;
+                }
+
+                if ($titleOrder > 0) {
+                    $disabledTitles[] = (string) $titleOrder;
+                }
+            }
         }
 
         $html = '';
@@ -95,11 +116,11 @@ class ExamsController extends BaseAdminController
                 $html .= '<div class="form-group" style="margin-bottom: 12px;">';
                 $html .= '<label>Câu ' . ($i + 1) . '</label>';
                 $html .= '<select class="form-control question-select" data-cat-id="' . e($catId) . '" name="exam_questions[' . e($catId) . '][' . $i . '][question_id]" required>';
-                $html .= $this->buildQuestionOptionHtml($questionsByCat, $catId, $selectedQuestionId);
+                $html .= $this->buildQuestionOptionHtml($questionsByCat, $catId, $selectedQuestionId, $disabledQuestionIds);
                 $html .= '</select>';
                 $html .= '<div style="height: 8px;"></div>';
                 $html .= '<select class="form-control title-select" name="exam_questions[' . e($catId) . '][' . $i . '][title]" required>';
-                $html .= $this->buildTitleOptionHtml($totalQuestions, $selectedTitle);
+                $html .= $this->buildTitleOptionHtml($totalQuestions, $selectedTitle, $disabledTitles);
                 $html .= '</select>';
                 $html .= '</div>';
             }

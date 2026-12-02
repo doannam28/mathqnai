@@ -1,0 +1,276 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class GeminiService
+{
+    public function generateBatchExplanations(array $items): array
+    {
+        $apiKey = (string) config('services.gemini.api_key', '');
+        if ($apiKey === '') {
+            throw new RuntimeException('Gemini API key is not configured.');
+        }
+
+        $results = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || empty($item['question_id'])) {
+                continue;
+            }
+
+            $questionId = (int) $item['question_id'];
+            if ($questionId <= 0) {
+                continue;
+            }
+
+            $results[$questionId] = $this->generateExplanationForItem($item, $apiKey);
+        }
+
+        return $results;
+    }
+
+    protected function candidateModels(): array
+    {
+        $models = array_filter([
+            (string) config('services.gemini.model', 'gemini-3.5-flash-lite'),
+            'gemini-3.5-flash-lite',
+            'gemini-3.5-flash',
+        ]);
+
+        return array_values(array_unique($models));
+    }
+
+    protected function generateExplanationForItem(array $item, string $apiKey): string
+    {
+        $lastError = null;
+
+        foreach ($this->candidateModels() as $model) {
+            try {
+                $result = $this->requestExplanationForItem($item, $model, $apiKey);
+                if ($result !== '') {
+                    return $result;
+                }
+            } catch (\Throwable $e) {
+                $lastError = $e;
+            }
+        }
+
+        if ($lastError !== null) {
+            report($lastError);
+        }
+
+        return $this->buildFallbackExplanation($item);
+    }
+
+    protected function requestExplanationForItem(array $item, string $model, string $apiKey): string
+    {
+        $prompt = $this->buildPrompt($item);
+        $parts = [
+            [
+                'text' => $prompt,
+            ],
+        ];
+
+        foreach ($this->extractImagePaths($item) as $imagePath) {
+            $imagePart = $this->buildImagePart($imagePath);
+            if ($imagePart !== null) {
+                $parts[] = $imagePart;
+            }
+        }
+
+        $response = Http::timeout(60)
+            ->acceptJson()
+            ->asJson()
+            ->post('https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent?key=' . urlencode($apiKey), [
+                'contents' => [
+                    [
+                        'role' => 'user',
+                        'parts' => $parts,
+                    ],
+                ],
+                'generationConfig' => [
+                    'temperature' => 0.2,
+                    'maxOutputTokens' => 600,
+                ],
+            ]);
+        //dd($response->status(), $response->body());
+        if (!$response->successful()) {
+            throw new RuntimeException('Gemini API error: ' . $response->body());
+        }
+
+        $text = trim((string) data_get($response->json(), 'candidates.0.content.parts.0.text', ''));
+        return $this->parseExplanationPayload($text);
+    }
+
+    protected function buildPrompt(array $item): string
+    {
+        $payload = [
+            'question_id' => (int) ($item['question_id'] ?? 0),
+            'subject' => (string) ($item['subject'] ?? 'To�n'),
+            'question' => (string) ($item['question'] ?? ''),
+            'correct_answer' => (string) ($item['correct_answer'] ?? ''),
+            'student_answer' => (string) ($item['student_answer'] ?? ''),
+            'has_image' => !empty($item['image_paths']),
+        ];
+
+        $jsonInput = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return <<<PROMPT
+B?n l� gi�o vi�n To�n THCS. H�y gi?i th�ch ng?n, d? hi?u cho h?c sinh l?p 6-9.
+
+Y�u c?u:
+- Ch? tr? v? JSON thu?n, kh�ng markdown, kh�ng gi?i th�ch ngo�i JSON.
+- Output l� m?t object JSON c� 2 kh�a: question_id v� explanation.
+- explanation t?i da 2-4 c�u, ng?n g?n, th�n thi?n, d? hi?u.
+- N?u c�u tr? l?i h?c sinh sai do nh?m d?u, nh?m c�ng th?c, ho?c nh?m bu?c t�nh th� n�u r� l?i d�.
+- N?u c� ?nh d�nh k�m th� h�y d?c ?nh d? hi?u n?i dung c�u h?i.
+- Kh�ng nh?c d?n AI.
+- Kh�ng th�m kh�a kh�c ngo�i question_id v� explanation.
+
+Input JSON:
+{$jsonInput}
+
+H�y tr? v? d�ng object JSON theo c?u tr�c tr�n.
+PROMPT;
+    }
+
+    protected function parseExplanationPayload(string $text): string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return '';
+        }
+
+        $text = preg_replace('/^```(?:json)?/i', '', $text) ?? $text;
+        $text = preg_replace('/```$/', '', $text) ?? $text;
+        $text = trim($text);
+
+        $decoded = json_decode($text, true);
+        if (!is_array($decoded)) {
+            return '';
+        }
+
+        if (array_is_list($decoded)) {
+            $decoded = $decoded[0] ?? [];
+            if (!is_array($decoded)) {
+                return '';
+            }
+        }
+
+        $explanation = trim((string) ($decoded['explanation'] ?? ''));
+        return $explanation;
+    }
+
+    protected function extractImagePaths(array $item): array
+    {
+        $paths = [];
+        $candidates = $item['image_paths'] ?? [];
+        if (!is_array($candidates)) {
+            return [];
+        }
+
+        foreach ($candidates as $candidate) {
+            $path = $this->normalizeLocalImagePath((string) $candidate);
+            if ($path !== null && is_file($path)) {
+                $paths[] = $path;
+            }
+        }
+
+        return array_values(array_unique(array_slice($paths, 0, 2)));
+    }
+
+    protected function normalizeLocalImagePath(string $src): ?string
+    {
+        $src = trim($src);
+        if ($src === '') {
+            return null;
+        }
+
+        $parts = parse_url($src);
+        $path = $parts['path'] ?? $src;
+        $path = str_replace(['..\\', '../'], '', $path);
+        $path = ltrim($path, '/\\');
+
+        if ($path === '') {
+            return null;
+        }
+
+        $candidates = [
+            public_path($path),
+            public_path(str_replace('uploads/', 'uploads/', $path)),
+            public_path(str_replace('public/', '', $path)),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    protected function buildImagePart(string $imagePath): ?array
+    {
+        if (!is_file($imagePath)) {
+            return null;
+        }
+
+        $mimeType = $this->guessMimeType($imagePath);
+        $binary = @file_get_contents($imagePath);
+        if ($binary === false || $binary === '') {
+            return null;
+        }
+
+        return [
+            'inline_data' => [
+                'mime_type' => $mimeType,
+                'data' => base64_encode($binary),
+            ],
+        ];
+    }
+
+    protected function guessMimeType(string $imagePath): string
+    {
+        $mimeType = @mime_content_type($imagePath);
+        if (is_string($mimeType) && $mimeType !== '') {
+            return $mimeType;
+        }
+
+        $extension = strtolower(pathinfo($imagePath, PATHINFO_EXTENSION));
+
+        return match ($extension) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'bmp' => 'image/bmp',
+            default => 'application/octet-stream',
+        };
+    }
+
+    protected function buildFallbackExplanation(array $item): string
+    {
+        $question = trim((string) ($item['question'] ?? ''));
+        $correct = trim((string) ($item['correct_answer'] ?? ''));
+        $student = trim((string) ($item['student_answer'] ?? ''));
+
+        $parts = [];
+        if ($question !== '') {
+            $parts[] = 'H�y xem l?i k? d? b�i v� t?ng bu?c gi?i.';
+        } else {
+            $parts[] = 'B?n c?n d?i chi?u l?i d? v� t?ng bu?c t�nh.';
+        }
+        if ($student !== '') {
+            $parts[] = 'B?n d� ch?n d�p �n "' . $student . '".';
+        }
+        if ($correct !== '') {
+            $parts[] = '��p �n d�ng l� "' . $correct . '".';
+        }
+        $parts[] = 'H�y so s�nh t?ng bu?c l�m d? t�m ch? sai v� s?a l?i.';
+
+        return implode(' ', $parts);
+    }
+}

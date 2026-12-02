@@ -69,6 +69,7 @@ class ExamAttemptController extends BaseAdminController
         $rows = ExamResult::query()
             ->from('exam_results as er')
             ->leftJoin('questions as q', 'er.question_id', '=', 'q.id')
+            ->leftJoin('exam_result_explanations as ex', 'er.id', '=', 'ex.exam_result_id')
             ->where('er.attempt_id', $attempt->id)
             ->orderBy('er.id')
             ->get([
@@ -79,6 +80,7 @@ class ExamAttemptController extends BaseAdminController
                 'er.is_correct',
                 'q.title as question_title',
                 'q.content as question_content',
+                'ex.explanation as explanation',
             ]);
 
         if ($rows->isEmpty()) {
@@ -92,6 +94,7 @@ class ExamAttemptController extends BaseAdminController
         $html .= '<th>Câu hỏi</th>';
         $html .= '<th>Đáp án của học sinh</th>';
         $html .= '<th>Đáp án đúng</th>';
+        $html .= '<th>Giải thích</th>';
         $html .= '<th style="width: 120px;">Kết quả</th>';
         $html .= '</tr></thead><tbody>';
 
@@ -116,6 +119,11 @@ class ExamAttemptController extends BaseAdminController
             $html .= '</td>';
             $html .= '<td>' . e($this->formatAnswerValue($row->answer)) . '</td>';
             $html .= '<td>' . e($this->formatAnswerValue($row->correct_answer)) . '</td>';
+            $explanation = trim((string) ($row->explanation ?? ''));
+            $explanationHtml = $explanation !== ''
+                ? '<div class="text-muted small">' . e(Str::limit($explanation, 180)) . '</div>'
+                : '<span class="text-muted">-</span>';
+            $html .= '<td>' . $explanationHtml . '</td>';
             $html .= '<td><span class="label label-' . $badgeClass . '">' . ($isCorrect ? 'Đúng' : 'Sai') . '</span></td>';
             $html .= '</tr>';
         }

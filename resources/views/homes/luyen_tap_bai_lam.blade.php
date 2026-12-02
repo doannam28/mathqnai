@@ -237,6 +237,56 @@
         return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     }
 
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function decodeHtmlEntities(value) {
+        const textarea = document.createElement('textarea');
+        textarea.innerHTML = String(value ?? '');
+        return textarea.value;
+    }
+
+    function buildReviewItemsHtml(items) {
+        if (!Array.isArray(items) || items.length === 0) {
+            return '<div class="text-muted small">Bạn làm đúng toàn bộ câu hỏi. Không có câu sai để xem lại.</div>';
+        }
+
+        return items.map((item, index) => {
+            const title = escapeHtml(item.title || ('Câu hỏi #' + (item.question_id || (index + 1))));
+            const subject = escapeHtml(item.subject || 'Toán');
+            const content = decodeHtmlEntities(String(item.content || '').trim());
+            const answer = escapeHtml(item.answer || '-');
+            const correctAnswer = escapeHtml(item.correct_answer || '-');
+            const explanation = escapeHtml(decodeHtmlEntities(item.explanation || 'Chưa có giải thích.'));
+            const images = Array.isArray(item.images) ? item.images : [];
+            const imageHtml = images.length > 0
+                ? images.map((image) => `<img src="${escapeHtml(image)}" alt="Câu hỏi" class="img-fluid rounded-3 border mt-2" style="max-height: 220px;">`).join('')
+                : '';
+
+            return `
+                <div class="border rounded-4 p-3 mb-3 text-start" style="background: #ffffff;">
+                    <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                        <div class="fw-semibold">${index + 1}. ${title}</div>
+                        <span class="badge rounded-pill bg-danger bg-opacity-10 text-danger">${subject}</span>
+                    </div>
+                    ${content ? `<div class="text-muted small mb-2 question-rendered-content">${content}</div>` : ''}
+                    ${imageHtml ? `<div class="mt-2">${imageHtml}</div>` : ''}
+                    <div class="row g-2 small">
+                        <div class="col-md-4"><div class="text-muted">Đáp án của học sinh</div><div class="fw-semibold text-primary">${answer}</div></div>
+                        <div class="col-md-4"><div class="text-muted">Đáp án đúng</div><div class="fw-semibold text-primary">${correctAnswer}</div></div>
+                        <div class="col-md-4"><div class="text-muted">Giải thích AI</div><div class="fw-semibold text-primary">${explanation}</div></div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
     function disablePracticeInputs() {
         form.querySelectorAll('input, button').forEach((el) => {
             el.disabled = true;
@@ -344,11 +394,14 @@
                             <div class="progress-bar bg-warning" style="width: ${percent}%; border-radius: 999px;"></div>
                         </div>
                         <div style="margin-top: .5rem; font-size: .95rem; font-weight: 700;">${percent}% hoàn thành</div>
+                        <div style="margin-top: 1rem; font-size: .95rem; text-align: left; opacity: .95;">
+                            Bạn có thể xem lại chi tiết từng câu sai và giải thích AI ở trang <strong>Lịch sử làm bài</strong>.
+                        </div>
                     `,
-                    confirmButtonText: 'Xem tiếp',
+                    confirmButtonText: 'Đóng',
                     confirmButtonColor: '#facc15',
                     backdrop: 'rgba(15, 23, 42, .75)',
-                    width: 560,
+                    width: 900,
                 }).then(() => {
                     window.location.href = data.redirect_url || '/lich-su-lam-bai';
                 });

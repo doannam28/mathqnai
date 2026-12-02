@@ -232,6 +232,15 @@
                                         <i class="bi {{ $meta['icon'] ?? 'bi-check2' }} me-1"></i>{{ $meta['text'] }}
                                     </span>
                                 @endif
+                                @if((int) ($attempt->status ?? 0) === 1)
+                                    <div class="mt-2">
+                                        <a href="{{ url('/lich-su-lam-bai?attempt_id=' . $attempt->id . '&type=' . urlencode((string) ($filterType ?? '')) . '&topic=' . urlencode((string) ($filterTopic ?? ''))) }}#attempt-detail-section"
+                                           class="badge rounded-pill bg-primary bg-opacity-10 text-primary text-decoration-none d-inline-flex align-items-center"
+                                           style="font-size: .78rem; padding: .45rem .7rem;">
+                                            <i class="bi bi-eye me-1" style="font-size: .8rem;"></i>Xem chi tiết
+                                        </a>
+                                    </div>
+                                @endif
                             </td>
                         </tr>
                     @endforeach
@@ -284,5 +293,83 @@
             </div>
         @endif
     </div>
+
+    @if(!empty($selectedAttemptRows) && $selectedAttemptRows->count() > 0)
+        <div id="attempt-detail-section" class="bg-white rounded-4 shadow-sm p-3 p-lg-4 mt-4" style="scroll-margin-top: 50px;">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Chi tiết bài làm #{{ $selectedAttempt->id ?? $selectedAttemptId }}</h2>
+                    <div class="text-muted small">{{ $selectedAttempt->topic_title ?? 'Bài làm' }}</div>
+                </div>
+                <a href="/lich-su-lam-bai" class="btn btn-outline-secondary btn-sm rounded-pill">
+                    <i class="bi bi-arrow-left me-1"></i>Quay lại
+                </a>
+            </div>
+
+            <div class="vstack gap-3">
+                @foreach($selectedAttemptRows as $index => $row)
+                    @php
+                        $isCorrect = (bool) ($row->is_correct ?? false);
+                        $questionTitle = trim((string) ($row->question_title ?? ''));
+                        if ($questionTitle === '') {
+                            $questionTitle = 'Câu hỏi #' . (int) ($row->question_id ?? 0);
+                        }
+                        $questionContent = trim((string) ($row->question_content ?? ''));
+                        $questionContent = html_entity_decode($questionContent, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                        $explanation = html_entity_decode(trim((string) ($row->explanation ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                        $questionContent = preg_replace('/(?<!\\\\)\$(.+?)(?<!\\\\)\$/s', '\\\\($1\\\\)', $questionContent) ?? $questionContent;
+                        $explanation = preg_replace('/(?<!\\\\)\$(.+?)(?<!\\\\)\$/s', '\\\\($1\\\\)', $explanation) ?? $explanation;
+                    @endphp
+                    <div class="border rounded-4 p-3">
+                        <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                            <div class="fw-semibold">{{ $index + 1 }}. {{ $questionTitle }}</div>
+                            <span class="badge rounded-pill bg-{{ $isCorrect ? 'success' : 'danger' }} bg-opacity-10 text-{{ $isCorrect ? 'success' : 'danger' }}">
+                                {{ $isCorrect ? 'Đúng' : 'Sai' }}
+                            </span>
+                        </div>
+                        @if($questionContent !== '')
+                            <div class="text-muted small mb-2 mathjax-content">{!! $questionContent !!}</div>
+                        @endif
+                        <div class="row g-2 small">
+                            <div class="col-md-4">
+                                <div class="text-muted">Đáp án của học sinh</div>
+                                <div class="fw-semibold">{{ $row->answer !== null && $row->answer !== '' ? $row->answer : '-' }}</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted">Đáp án đúng</div>
+                                <div class="fw-semibold">{{ $row->correct_answer !== null && $row->correct_answer !== '' ? $row->correct_answer : '-' }}</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted">Giải thích AI</div>
+                                <div class="fw-semibold text-primary mathjax-content">{{ $explanation !== '' ? $explanation : 'Đang tạo hoặc chưa có giải thích.' }}</div>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var detailSection = document.getElementById('attempt-detail-section');
+                if (detailSection) {
+                    var scrollToDetail = function () {
+                        detailSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    };
+
+                    if (window.location.hash === '#attempt-detail-section') {
+                        window.setTimeout(scrollToDetail, 120);
+                    } else {
+                        window.requestAnimationFrame(function () {
+                            window.setTimeout(scrollToDetail, 120);
+                        });
+                    }
+
+                    if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                        window.MathJax.typesetPromise([detailSection]).catch(function () {});
+                    }
+                }
+            });
+        </script>
+    @endif
 </div>
 @endsection

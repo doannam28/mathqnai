@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Model;
 
 class ExamResult extends Model
@@ -32,5 +33,10 @@ class ExamResult extends Model
     public function question(): BelongsTo
     {
         return $this->belongsTo(Question::class, 'question_id');
+    }
+
+    public function explanation(): HasOne
+    {
+        return $this->hasOne(ExamResultExplanation::class, 'exam_result_id');
     }
 }
