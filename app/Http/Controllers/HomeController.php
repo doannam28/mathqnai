@@ -881,7 +881,7 @@ class HomeController extends Controller
             ], 422);
         }
 
-        $questions = Question::query()
+        $questions = Question::withTrashed()
             ->select(['id', 'type', 'result'])
             ->whereIn('id', $questionIds)
             ->get()

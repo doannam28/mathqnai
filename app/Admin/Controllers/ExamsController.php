@@ -210,6 +210,7 @@ class ExamsController extends BaseAdminController
 
         $questionsByCat = Question::query()
             ->select(['id', 'title', 'level', 'cat_id'])
+            ->where('status', 1)
             ->when(!empty($taxonomyIds), function ($query) use ($taxonomyIds) {
                 $query->whereIn('cat_id', $taxonomyIds);
             })

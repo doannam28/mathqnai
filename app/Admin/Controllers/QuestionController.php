@@ -640,32 +640,35 @@ class QuestionController extends BaseAdminController
         $form->switch('status', __('Trạng thái'))->default(1);
         $form->saving(function (\Encore\Admin\Form $form) {
             $request = Request::all();
-            $type = (int) ($request['type'] ?? $form->type ?? 0);
-            $result = '';
-
-            if ($type === 1) {
-                $multi = $request['result_multi'] ?? [];
-                $multi = is_array($multi) ? array_values(array_filter(array_map('trim', $multi), static fn ($value) => $value !== '')) : [];
-                $result = implode(',', $multi);
-            } elseif ($type === 2) {
-                $result = trim((string) ($request['result_tf'] ?? ''));
-            } else {
-                $result = trim((string) ($request['result_single'] ?? ''));
-            }
-
-            if ($result === '') {
-                throw new \RuntimeException('Vui lòng chọn câu trả lời cho câu hỏi.');
-            }
-
-            $form->result = $result;
             if(!isset($request["_edit_inline"]) && !empty($form->title)) {
-                if(!empty($form->content)){
-                    $content = $form->content;
-                    $content = str_replace("../../../uploads","/uploads", $content);
-                    $content = str_replace("../../uploads","/uploads", $content);
-                    $form->content = str_replace("../uploads","/uploads", $content);
+                $type = (int) ($request['type'] ?? $form->type ?? 0);
+                $result = '';
+
+                if ($type === 1) {
+                    $multi = $request['result_multi'] ?? [];
+                    $multi = is_array($multi) ? array_values(array_filter(array_map('trim', $multi), static fn ($value) => $value !== '')) : [];
+                    $result = implode(',', $multi);
+                } elseif ($type === 2) {
+                    $result = trim((string) ($request['result_tf'] ?? ''));
+                } else {
+                    $result = trim((string) ($request['result_single'] ?? ''));
+                }
+
+                if ($result === '') {
+                    throw new \RuntimeException('Vui lòng chọn câu trả lời cho câu hỏi.');
+                }
+
+                $form->result = $result;
+                if(!isset($request["_edit_inline"]) && !empty($form->title)) {
+                    if(!empty($form->content)){
+                        $content = $form->content;
+                        $content = str_replace("../../../uploads","/uploads", $content);
+                        $content = str_replace("../../uploads","/uploads", $content);
+                        $form->content = str_replace("../uploads","/uploads", $content);
+                    }
                 }
             }
+
         });
 
         \Admin::script(<<<'JS'
