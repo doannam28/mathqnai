@@ -41,7 +41,7 @@ class ExamAttempt extends Model
 
     public function exam(): BelongsTo
     {
-        return $this->belongsTo(Exams::class, 'exam_id');
+        return $this->belongsTo(Exams::class, 'exam_id')->withTrashed();
     }
 
     public function results(): HasMany

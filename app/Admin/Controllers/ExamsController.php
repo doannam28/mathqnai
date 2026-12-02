@@ -123,7 +123,7 @@ class ExamsController extends BaseAdminController
         $grid->column('id', __('Id'));
         $grid->column('title', __('Tiêu đề'));
         $grid->column('keys_id', __('Thuộc mẫu đề'))->display(function () {
-            $cat = Keys::where('id', $this->keys_id)->first();
+            $cat = Keys::withTrashed()->where('id', $this->keys_id)->first();
             return isset($cat->title) ? $cat->title : '';
         });
         $grid->column('total_questions', __('Tổng số câu'))->display(function () {
@@ -189,8 +189,25 @@ class ExamsController extends BaseAdminController
      */
     protected function form()
     {
-        $cats = Keys::pluck('title', 'id');
-        $keysConfig = Keys::with(['keyTags.taxonomyitem'])->get()->mapWithKeys(function ($key) {
+        $form = new Form(new Exams());
+        $editingExamId = (int) Request::segment(3);
+        $editingExam = $editingExamId > 0 ? Exams::find($editingExamId) : null;
+
+        $cats = Keys::query()
+            ->where('status', 1)
+            ->pluck('title', 'id')
+            ->toArray();
+
+        if (!empty($editingExam) && !empty($editingExam->keys_id)) {
+            $selectedKey = Keys::withTrashed()->find($editingExam->keys_id);
+            if ($selectedKey && !array_key_exists($selectedKey->id, $cats)) {
+                $cats[$selectedKey->id] = trim((string) $selectedKey->title) !== ''
+                    ? $selectedKey->title . ' (đã xóa)'
+                    : 'Mẫu đề #' . $selectedKey->id . ' (đã xóa)';
+            }
+        }
+
+        $keysConfig = Keys::withTrashed()->with(['keyTags.taxonomyitem'])->get()->mapWithKeys(function ($key) {
             return [$key->id => $key->keyTags->map(function ($tag) {
                 return [
                     'taxonomyitem_id' => (int) $tag->taxonomyitem_id,
@@ -228,9 +245,6 @@ class ExamsController extends BaseAdminController
             })
             ->toArray();
 
-        $form = new Form(new Exams());
-        $editingExamId = (int) Request::segment(3);
-        $editingExam = $editingExamId > 0 ? Exams::find($editingExamId) : null;
         $existingExamQuestionsByCat = [];
         $form->text('title', __('Tiêu đề'));
         $form->select('keys_id', __('Chọn mẫu đề'))

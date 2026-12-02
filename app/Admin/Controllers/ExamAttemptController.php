@@ -179,7 +179,7 @@ class ExamAttemptController extends BaseAdminController
             ]);
 
             $filter->equal('exam_id', 'Đề')->select(
-                Exams::query()
+                Exams::withTrashed()
                     ->orderByDesc('id')
                     ->get(['id', 'title'])
                     ->mapWithKeys(function ($exam) {
