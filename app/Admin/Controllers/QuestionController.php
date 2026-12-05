@@ -610,7 +610,7 @@ class QuestionController extends BaseAdminController
             $footer->disableEditingCheck();
             $footer->disableCreatingCheck();
         });
-        $form->text('title', __('Tiêu đề'));
+        $form->text('title', __('Tiêu đề'))->required();
         $mang = ["0"=>"Dễ","1"=>"Trung bình","2"=>"Khó"];
         $form->select('level', 'Level')
             ->options($mang)
