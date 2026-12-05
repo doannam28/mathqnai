@@ -79,6 +79,8 @@
         return array;
     }
 
+    var bootstrapAttempts = 0;
+
     function bootstrapExamBuilder() {
         var $builder = $('#exam-question-builder');
 
@@ -327,8 +329,31 @@
         }
     }
 
-    $(bootstrapExamBuilder);
+    function scheduleBootstrapExamBuilder() {
+        var $builder = $('#exam-question-builder');
+        var $keysSelect = $('#keys_id');
+
+        if ($builder.length && $keysSelect.length) {
+            bootstrapAttempts = 0;
+            bootstrapExamBuilder();
+            return;
+        }
+
+        if (bootstrapAttempts >= 20) {
+            return;
+        }
+
+        bootstrapAttempts += 1;
+        setTimeout(scheduleBootstrapExamBuilder, 100);
+    }
+
+    $(scheduleBootstrapExamBuilder);
     $(document)
-        .off('pjax:end.examBuilder')
-        .on('pjax:end.examBuilder', bootstrapExamBuilder);
+        .off('pjax:end.examBuilder pjax:success.examBuilder')
+        .on('pjax:end.examBuilder pjax:success.examBuilder', function () {
+            bootstrapAttempts = 0;
+            scheduleBootstrapExamBuilder();
+        });
+
+    window.ExamBuilderInit = scheduleBootstrapExamBuilder;
 })(jQuery);

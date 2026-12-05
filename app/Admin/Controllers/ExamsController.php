@@ -322,10 +322,40 @@ class ExamsController extends BaseAdminController
         );
 
         $examsCss = '/assets/css/admin-exams.css?v=' . filemtime(public_path('assets/css/admin-exams.css'));
-        $examsJs = '/assets/js/admin-exams.js?v=' . filemtime(public_path('assets/js/admin-exams.js'));
+        $examsJs = '/assets/js/admin-exams.js?t=' . time();
 
         \Admin::css($examsCss);
         \Admin::js($examsJs);
+        \Admin::script(<<<JS
+(function () {
+    function bootExamBuilder() {
+        if (window.ExamBuilderInit) {
+            window.ExamBuilderInit();
+            return true;
+        }
+
+        return false;
+    }
+
+    if (bootExamBuilder()) {
+        return;
+    }
+
+    if (document.getElementById('exam-builder-script-loader')) {
+        return;
+    }
+
+    var script = document.createElement('script');
+    script.id = 'exam-builder-script-loader';
+    script.src = '{$examsJs}';
+    script.onload = function () {
+        if (window.ExamBuilderInit) {
+            window.ExamBuilderInit();
+        }
+    };
+    document.head.appendChild(script);
+})();
+JS);
 
         $form->hidden('test')->default(0);
         $form->switch('status', __('Status'))->default(1);
