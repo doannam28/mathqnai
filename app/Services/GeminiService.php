@@ -108,7 +108,7 @@ class GeminiService
     {
         $payload = [
             'question_id' => (int) ($item['question_id'] ?? 0),
-            'subject' => (string) ($item['subject'] ?? 'To�n'),
+            'subject' => (string) ($item['subject'] ?? 'Toán'),
             'question' => (string) ($item['question'] ?? ''),
             'correct_answer' => (string) ($item['correct_answer'] ?? ''),
             'student_answer' => (string) ($item['student_answer'] ?? ''),
@@ -118,21 +118,21 @@ class GeminiService
         $jsonInput = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return <<<PROMPT
-B?n l� gi�o vi�n To�n THCS. H�y gi?i th�ch ng?n, d? hi?u cho h?c sinh l?p 6-9.
+Bạn là giáo viên Toán THCS. Hãy giải thích ngắn, dễ hiểu cho học sinh lớp 6-9.
 
-Y�u c?u:
-- Ch? tr? v? JSON thu?n, kh�ng markdown, kh�ng gi?i th�ch ngo�i JSON.
-- Output l� m?t object JSON c� 2 kh�a: question_id v� explanation.
-- explanation t?i da 2-4 c�u, ng?n g?n, th�n thi?n, d? hi?u.
-- N?u c�u tr? l?i h?c sinh sai do nh?m d?u, nh?m c�ng th?c, ho?c nh?m bu?c t�nh th� n�u r� l?i d�.
-- N?u c� ?nh d�nh k�m th� h�y d?c ?nh d? hi?u n?i dung c�u h?i.
-- Kh�ng nh?c d?n AI.
-- Kh�ng th�m kh�a kh�c ngo�i question_id v� explanation.
+Yêu cầu:
+- Chỉ trả về JSON thuần, không markdown, không giải thích ngoài JSON.
+- Output là một object JSON có 2 khóa: question_id và explanation.
+- explanation tối đa 2-4 câu, ngắn gọn, thân thiện, dễ hiểu.
+- Nếu câu trả lời học sinh sai do nhầm dấu, nhầm công thức, hoặc nhầm bước tính thì nêu rõ lỗi đó.
+- Nếu có ảnh đính kèm thì hãy đọc ảnh để hiểu nội dung câu hỏi.
+- Không nhắc đến AI.
+- Không thêm khóa khác ngoài question_id và explanation.
 
 Input JSON:
 {$jsonInput}
 
-H�y tr? v? d�ng object JSON theo c?u tr�c tr�n.
+Hãy trả về đúng object JSON theo cấu trúc trên.
 PROMPT;
     }
 
@@ -259,17 +259,17 @@ PROMPT;
 
         $parts = [];
         if ($question !== '') {
-            $parts[] = 'H�y xem l?i k? d? b�i v� t?ng bu?c gi?i.';
+            $parts[] = 'Hãy xem lại kĩ đề bài và từng bước giải.';
         } else {
-            $parts[] = 'B?n c?n d?i chi?u l?i d? v� t?ng bu?c t�nh.';
+            $parts[] = 'Bạn cần đối chiếu lại đề và từng bước tính.';
         }
         if ($student !== '') {
-            $parts[] = 'B?n d� ch?n d�p �n "' . $student . '".';
+            $parts[] = 'Bạn đã chọn đáp án "' . $student . '".';
         }
         if ($correct !== '') {
-            $parts[] = '��p �n d�ng l� "' . $correct . '".';
+            $parts[] = 'Đáp án đúng là "' . $correct . '".';
         }
-        $parts[] = 'H�y so s�nh t?ng bu?c l�m d? t�m ch? sai v� s?a l?i.';
+        $parts[] = 'Hãy so sánh từng bước làm để tìm chỗ sai và sửa lại.';
 
         return implode(' ', $parts);
     }

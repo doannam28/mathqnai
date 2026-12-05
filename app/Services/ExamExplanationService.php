@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ExamAttempt;
 use App\Models\ExamResultExplanation;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class ExamExplanationService
 {
@@ -23,14 +24,61 @@ class ExamExplanationService
             return;
         }
 
-        $explanations = $this->geminiService->generateBatchExplanations($items);
+        $modelName = (string) config('services.gemini.model', 'gemini-3.8-flash');
+        $cachedItems = [];
+        $pendingItems = [];
+
+        foreach ($items as $item) {
+            $questionId = (int) ($item['question_id'] ?? 0);
+            $resultId = (int) ($item['exam_result_id'] ?? 0);
+            $studentAnswer = (string) ($item['student_answer'] ?? '');
+            if ($questionId <= 0 || $resultId <= 0) {
+                continue;
+            }
+
+            $cached = $this->findCachedExplanation($questionId, $studentAnswer);
+            if ($cached !== null && trim((string) ($cached['explanation'] ?? '')) !== '') {
+                $cachedItems[] = [
+                    'item' => $item,
+                    'explanation' => trim((string) $cached['explanation']),
+                    'model' => (string) ($cached['model'] ?? 'cache'),
+                ];
+                continue;
+            }
+
+            $pendingItems[] = $item;
+        }
+
+        foreach ($cachedItems as $cachedItem) {
+            $item = $cachedItem['item'];
+            $questionId = (int) ($item['question_id'] ?? 0);
+            $resultId = (int) ($item['exam_result_id'] ?? 0);
+            if ($questionId <= 0 || $resultId <= 0) {
+                continue;
+            }
+
+            ExamResultExplanation::updateOrCreate(
+                ['exam_result_id' => $resultId],
+                [
+                    'attempt_id' => $attempt->id,
+                    'question_id' => $questionId,
+                    'user_id' => (int) $attempt->user_id,
+                    'explanation' => $cachedItem['explanation'],
+                    'model' => $cachedItem['model'] !== '' ? $cachedItem['model'] : $modelName,
+                ]
+            );
+        }
+
+        if (empty($pendingItems)) {
+            return;
+        }
+
+        $explanations = $this->geminiService->generateBatchExplanations($pendingItems);
         if (empty($explanations)) {
             return;
         }
 
-        $modelName = (string) config('services.gemini.model', 'gemini-3.8-flash');
-
-        foreach ($items as $item) {
+        foreach ($pendingItems as $item) {
             $questionId = (int) ($item['question_id'] ?? 0);
             $resultId = (int) ($item['exam_result_id'] ?? 0);
             if ($questionId <= 0 || $resultId <= 0) {
@@ -87,5 +135,63 @@ class ExamExplanationService
         }
 
         return $items;
+    }
+
+    protected function findCachedExplanation(int $questionId, string $studentAnswer): ?array
+    {
+        $normalizedStudentAnswer = $this->normalizeAnswerForCache($studentAnswer);
+        if ($normalizedStudentAnswer === '') {
+            return null;
+        }
+
+        $rows = DB::table('exam_result_explanations as ex')
+            ->join('exam_results as er', 'ex.exam_result_id', '=', 'er.id')
+            ->where('er.question_id', $questionId)
+            ->orderByDesc('ex.id')
+            ->limit(100)
+            ->get([
+                'er.answer as student_answer',
+                'ex.explanation',
+                'ex.model',
+            ]);
+
+        foreach ($rows as $row) {
+            $cachedAnswer = $this->normalizeAnswerForCache((string) ($row->student_answer ?? ''));
+            if ($cachedAnswer !== $normalizedStudentAnswer) {
+                continue;
+            }
+
+            return [
+                'explanation' => trim((string) ($row->explanation ?? '')),
+                'model' => (string) ($row->model ?? 'cache'),
+            ];
+        }
+
+        return null;
+    }
+
+    protected function normalizeAnswerForCache(string $answer): string
+    {
+        $answer = trim($answer);
+        if ($answer === '') {
+            return '';
+        }
+
+        $decoded = json_decode($answer, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            $values = array_values(array_filter(array_map('trim', $decoded), static fn ($value) => $value !== ''));
+            sort($values, SORT_NATURAL | SORT_FLAG_CASE);
+
+            return implode('|', $values);
+        }
+
+        if (str_contains($answer, ',')) {
+            $values = array_values(array_filter(array_map('trim', explode(',', $answer)), static fn ($value) => $value !== ''));
+            sort($values, SORT_NATURAL | SORT_FLAG_CASE);
+
+            return implode('|', $values);
+        }
+
+        return $answer;
     }
 }
