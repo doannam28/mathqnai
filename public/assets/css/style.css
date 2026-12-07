@@ -143,6 +143,8 @@ a { text-decoration: none; }
 .quick-card small { margin-top: auto; color: #30384f; }
 .quick-blue { color: #1464f4; background: #f2f6ff; border-color: #dce7ff; }
 .quick-green { color: #079260; background: #f0faf6; border-color: #d9efe6; }
+.quick-orange { color: #d97706; background: #fff7ed; border-color: #fde4c5; }
+.quick-red { color: #dc2626; background: #fef2f2; border-color: #fed7d7; }
 .quick-purple { color: #7b3fe1; background: #f8f1ff; border-color: #eadcff; }
 .round-icon {
   color: #ff8a00;

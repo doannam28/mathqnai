@@ -4,13 +4,13 @@
 <nav aria-label="breadcrumb" style="--bs-breadcrumb-divider: '>';">
     <ol class="breadcrumb mb-1">
         <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Trang chủ</a></li>
-        <li class="breadcrumb-item"><a href="/luyen-tap" class="text-decoration-none">Luyện tập</a></li>
+        <li class="breadcrumb-item"><a href="{{ $practiceBreadcrumbUrl ?? '/luyen-tap' }}" class="text-decoration-none">{{ $practiceBreadcrumbLabel ?? 'Luyện tập' }}</a></li>
         <li class="breadcrumb-item active" aria-current="page">Làm bài</li>
     </ol>
 </nav>
 @endsection
 
-@section('page_title', 'Làm bài')
+@section('page_title', $practicePageTitle ?? 'Làm bài')
 
 @section('content')
 @php
@@ -25,23 +25,25 @@
                 <span class="material-symbols-outlined" style="font-size: 32px; line-height: 1;">{{ $taxonomyIcon }}</span>
             </div>
             <div>
-                <h1 class="fw-bold mb-1">Luyện tập</h1>
+                <h1 class="fw-bold mb-1">{{ $practiceHeaderLabel ?? 'Luyện tập' }}</h1>
                 <div class="text-muted">
                     {{ $taxonomyName }} - <span class="badge rounded-pill text-bg-light border">{{ $practiceLevelLabel }}</span>
                 </div>
             </div>
         </div>
-        <a href="/luyen-tap" class="btn btn-outline-primary px-4">
-            <i class="bi bi-grid-3x3-gap me-2"></i>Chọn dạng toán khác
+        <a href="{{ $practiceBackUrl ?? '/luyen-tap' }}" class="btn btn-outline-primary px-4">
+            <i class="bi bi-grid-3x3-gap me-2"></i>{{ $practiceBackText ?? 'Chọn dạng toán khác' }}
         </a>
     </div>
 
-    <form id="practiceForm" action="{{ route('luyen-tap.submit') }}" method="POST" class="bg-white rounded-4 shadow-sm p-3 p-lg-4" data-practice-session-key="{{ $practiceSessionKey }}" data-taxonomy-id="{{ $taxonomyItemId }}" data-practice-level="{{ $practiceLevel }}" data-total="{{ $totalQuestions }}">
+    <form id="practiceForm" action="{{ $practiceSubmitRoute ?? route('luyen-tap.submit') }}" method="POST" class="bg-white rounded-4 shadow-sm p-3 p-lg-4" data-practice-session-key="{{ $practiceSessionKey }}" data-taxonomy-id="{{ $taxonomyItemId }}" data-practice-level="{{ $practiceLevel }}" data-total="{{ $totalQuestions }}">
         @csrf
         <input type="hidden" name="taxonomy_item_id" value="{{ $taxonomyItemId }}">
         <input type="hidden" name="practice_level" value="{{ $practiceLevel }}">
         <input type="hidden" name="practice_session_key" value="{{ $practiceSessionKey }}">
         <input type="hidden" name="practice_attempt_id" value="{{ $practiceAttemptId }}">
+        <input type="hidden" name="practice_mode" value="{{ $practiceMode ?? 'topic' }}">
+        <input type="hidden" name="semester" value="{{ $semester ?? 0 }}">
         <input type="hidden" name="started_at" id="startedAt" value="">
 
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 border-bottom pb-3">

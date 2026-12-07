@@ -187,6 +187,13 @@ class QuestionController extends BaseAdminController
             if($this->level == 2) return "Khó";
             return "Dễ";
         });
+        $grid->column('hocky', __('Học kỳ'))->display(function () {
+            return match ((int) ($this->hocky ?? 0)) {
+                1 => 'Học kỳ I',
+                2 => 'Học kỳ II',
+                default => 'Không học kỳ',
+            };
+        });
         $grid->column('content', __('Câu hỏi'))
             ->display(function ($content) {
                 return '
@@ -614,6 +621,14 @@ class QuestionController extends BaseAdminController
         $mang = ["0"=>"Dễ","1"=>"Trung bình","2"=>"Khó"];
         $form->select('level', 'Level')
             ->options($mang)
+            ->required();
+        $form->select('hocky', 'Học kỳ')
+            ->options([
+                0 => 'Không học kỳ',
+                1 => 'Học kỳ I',
+                2 => 'Học kỳ II',
+            ])
+            ->default(0)
             ->required();
         $typeOptions = [
             0 => 'Một đáp án (A, B, C, D)',

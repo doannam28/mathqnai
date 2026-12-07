@@ -33,6 +33,76 @@ class HomeController extends Controller
         };
     }
 
+    protected function semesterExamConfig(string $semester): array
+    {
+        return match (strtolower(trim($semester))) {
+            'hkii' => [
+                'code' => 'hkii',
+                'title' => 'Luyện đề cuối HKII',
+                'label' => 'Cuối HKII',
+                'keywords' => ['HKII', 'Học kỳ II', 'Hoc ky II', 'Cuối HKII', 'cuối học kỳ II', 'cuoi hk ii'],
+            ],
+            default => [
+                'code' => 'hki',
+                'title' => 'Luyện đề cuối HKI',
+                'label' => 'Cuối HKI',
+                'keywords' => ['HKI', 'Học kỳ I', 'Hoc ky I', 'Cuối HKI', 'cuối học kỳ I', 'cuoi hk i'],
+            ],
+        };
+    }
+
+    protected function semesterPracticeMeta(int $semester): array
+    {
+        return match ($semester) {
+            2 => [
+                'code' => 2,
+                'label' => 'Học kỳ II',
+                'short_label' => 'HKII',
+                'color' => '#dc2626',
+                'icon' => 'school',
+            ],
+            default => [
+                'code' => 1,
+                'label' => 'Học kỳ I',
+                'short_label' => 'HKI',
+                'color' => '#2563eb',
+                'icon' => 'menu_book',
+            ],
+        };
+    }
+
+    protected function getSemesterPracticeFromTitle(string $topicTitle): int
+    {
+        $topicTitle = mb_strtolower(trim($topicTitle));
+        if ($topicTitle === '') {
+            return 1;
+        }
+
+        if (str_contains($topicTitle, 'hkii') || str_contains($topicTitle, 'học kỳ ii') || str_contains($topicTitle, 'hoc ky ii')) {
+            return 2;
+        }
+
+        return 1;
+    }
+
+    protected function buildSemesterPracticeSessionKey(int $userId, int $semester, int $level): string
+    {
+        return 'semester_practice_' . $userId . '_' . $semester . '_' . $level;
+    }
+
+    protected function buildSemesterPracticeTopicTitle(int $semester, int $practiceLevelParam): string
+    {
+        $meta = $this->semesterPracticeMeta($semester);
+        $levelLabel = match ($practiceLevelParam) {
+            1 => 'dễ',
+            2 => 'trung bình',
+            3 => 'khó',
+            default => 'Random',
+        };
+
+        return 'Luyện đề cuối ' . $meta['short_label'] . ' - Câu hỏi ' . $levelLabel;
+    }
+
     protected function getPracticeLevelMeta(int $level): array
     {
         return match ($level) {
@@ -199,6 +269,14 @@ class HomeController extends Controller
             $recommendedPracticeUrl = url('/luyen-tap/' . (int) ($recommendedPracticeTopic['id'] ?? 0) . '/' . $recommendedPracticeLevel);
         }
 
+        $semesterPracticeCounts = Question::query()
+            ->where('status', 1)
+            ->whereIn('hocky', [1, 2])
+            ->select('hocky', DB::raw('COUNT(*) as total'))
+            ->groupBy('hocky')
+            ->pluck('total', 'hocky')
+            ->toArray();
+
         $progressAttempts = ExamAttempt::query()
             ->where('user_id', $user->id)
             ->where('status', 1)
@@ -250,6 +328,7 @@ class HomeController extends Controller
             'recommendedPracticeTopic' => $recommendedPracticeTopic,
             'recommendedPracticeLevel' => $recommendedPracticeLevel,
             'recommendedPracticeUrl' => $recommendedPracticeUrl,
+            'semesterPracticeCounts' => $semesterPracticeCounts,
         ]);
     }
 
@@ -553,12 +632,13 @@ class HomeController extends Controller
         ]);
     }
 
-    public function thi_thu()
+    public function thi_thu($examId = null)
     {
         $setting = Settings::first();
         $timeLimit = (int) ($setting->time_exam ?? 45);
         $sessionKey = 'thi_thu_exam_id';
-        $examId = (int) session($sessionKey, 0);
+        $selectedExamId = (int) ($examId ?? Request::query('exam_id', 0));
+        $examId = $selectedExamId > 0 ? $selectedExamId : (int) session($sessionKey, 0);
         $exam = null;
 
         if ($examId > 0) {
@@ -567,6 +647,9 @@ class HomeController extends Controller
                 ->where('status', 1)
                 ->where('test', 0)
                 ->first();
+            if ($exam) {
+                session([$sessionKey => $exam->id]);
+            }
         }
 
         if (empty($exam)) {
@@ -615,6 +698,164 @@ class HomeController extends Controller
         ]);
     }
 
+    public function luyen_de_cuoi_hk($semester = null)
+    {
+        $selectedLevel = (int) Request::query('level', 0);
+        if ($selectedLevel < 0 || $selectedLevel > 3) {
+            $selectedLevel = 0;
+        }
+
+        $semester = (int) $semester;
+        if ($semester !== 1 && $semester !== 2) {
+            $semesterCountsQuery = Question::query()
+                ->where('status', 1)
+                ->whereIn('hocky', [1, 2]);
+
+            if ($selectedLevel > 0) {
+                $semesterCountsQuery->where('level', $selectedLevel - 1);
+            }
+
+            $semesterQuestionCounts = $semesterCountsQuery
+                ->select('hocky', DB::raw('COUNT(*) as total'))
+                ->groupBy('hocky')
+                ->pluck('total', 'hocky')
+                ->toArray();
+
+            return view('homes.luyen_de_cuoi_hk', [
+                'title' => 'Luyện đề cuối HK',
+                'selectedLevel' => $selectedLevel,
+                'selectedLevelMeta' => $this->getPracticeLevelMeta($selectedLevel),
+                'semesterQuestionCounts' => $semesterQuestionCounts,
+            ]);
+        }
+
+        $semesterMeta = $this->semesterPracticeMeta($semester);
+        $practiceLevelParam = $selectedLevel;
+        $practiceLevel = $practiceLevelParam === 0 ? -1 : ($practiceLevelParam - 1);
+        $sessionKey = $this->buildSemesterPracticeSessionKey((int) auth()->id(), $semester, $practiceLevel);
+        $practiceSession = session($sessionKey, []);
+        $questionIds = $practiceSession['question_ids'] ?? [];
+        $attemptId = (int) ($practiceSession['attempt_id'] ?? 0);
+
+        if (empty($questionIds)) {
+            if ($attemptId > 0) {
+                $savedAttempt = ExamAttempt::query()
+                    ->where('id', $attemptId)
+                    ->where('user_id', auth()->id())
+                    ->first();
+
+                if (!empty($savedAttempt) && !empty($savedAttempt->question_ids)) {
+                    $decodedQuestionIds = json_decode((string) $savedAttempt->question_ids, true);
+                    if (is_array($decodedQuestionIds) && !empty($decodedQuestionIds)) {
+                        $questionIds = array_values(array_filter($decodedQuestionIds, static fn ($value) => (int) $value > 0));
+                    }
+                }
+            }
+        }
+
+        if (empty($questionIds)) {
+            $questionQuery = Question::query()
+                ->where('status', 1)
+                ->where('hocky', $semester);
+
+            if ($practiceLevelParam > 0) {
+                $questionQuery->where('level', $practiceLevel);
+            }
+
+            $questionIds = $questionQuery
+                ->inRandomOrder()
+                ->pluck('id')
+                ->all();
+        }
+
+        if ($attemptId > 0) {
+            $existingAttempt = ExamAttempt::query()
+                ->where('id', $attemptId)
+                ->where('user_id', auth()->id())
+                ->first();
+
+            if (empty($existingAttempt)) {
+                $attemptId = 0;
+            }
+        }
+
+        if ($attemptId <= 0) {
+            $startedAt = now()->timestamp * 1000;
+            $attempt = ExamAttempt::create([
+                'exam_id' => null,
+                'user_id' => auth()->id(),
+                'type' => 1,
+                'taxonomy_item_id' => 0,
+                'practice_mode' => 'semester',
+                'topic_title' => $this->buildSemesterPracticeTopicTitle($semester, $practiceLevelParam),
+                'total_questions' => count($questionIds),
+                'correct_count' => 0,
+                'wrong_count' => 0,
+                'score' => 0,
+                'time_limit' => 0,
+                'spent_seconds' => 0,
+                'status' => 0,
+                'started_at' => now(),
+                'submitted_at' => null,
+                'question_ids' => json_encode(array_values($questionIds), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            $attemptId = $attempt->id;
+        } else {
+            $startedAt = (int) ($practiceSession['started_at'] ?? (now()->timestamp * 1000));
+        }
+
+        session([
+            $sessionKey => [
+                'attempt_id' => $attemptId,
+                'question_ids' => $questionIds,
+                'started_at' => $startedAt,
+                'semester' => $semester,
+                'level' => $practiceLevel,
+            ],
+        ]);
+
+        $questionMap = Question::query()
+            ->select(['id', 'title', 'content', 'result', 'type', 'cat_id'])
+            ->where('hocky', $semester)
+            ->whereIn('id', $questionIds)
+            ->get()
+            ->keyBy('id');
+
+        $questions = collect($questionIds)
+            ->map(function ($id) use ($questionMap) {
+                return $questionMap[$id] ?? null;
+            })
+            ->filter()
+            ->values();
+
+        $practiceLevelMeta = $practiceLevelParam === 0
+            ? ['label' => 'Random (Ngẫu nhiên)', 'badge' => 'secondary', 'color' => '#64748b']
+            : $this->getPracticeLevelMeta($practiceLevelParam);
+
+        return view('homes.luyen_tap_bai_lam', [
+            'title' => 'Luyện đề cuối HK',
+            'taxonomyItemId' => 0,
+            'taxonomyName' => $semesterMeta['label'],
+            'taxonomyColor' => $semesterMeta['color'],
+            'taxonomyIcon' => $semesterMeta['icon'],
+            'practiceLevel' => $practiceLevelParam,
+            'practiceLevelLabel' => $practiceLevelMeta['label'],
+            'practiceLevelColor' => $practiceLevelMeta['color'],
+            'practiceSessionKey' => $sessionKey,
+            'practiceAttemptId' => $attemptId,
+            'questions' => $questions,
+            'totalQuestions' => $questions->count(),
+            'practiceMode' => 'semester',
+            'semester' => $semester,
+            'practicePageTitle' => 'Luyện đề cuối HK',
+            'practiceBackUrl' => '/luyen-de-cuoi-hk',
+            'practiceBackText' => 'Chọn học kỳ khác',
+            'practiceBreadcrumbLabel' => 'Luyện đề cuối HK',
+            'practiceBreadcrumbUrl' => '/luyen-de-cuoi-hk',
+            'practiceHeaderLabel' => 'Luyện đề cuối ' . $semesterMeta['short_label'],
+        ]);
+    }
+
     public function luyen_tap($taxonomyItemId = null, $level = null)
     {
         $topics = TaxonomyItem::query()
@@ -639,6 +880,7 @@ class HomeController extends Controller
         if (!empty($topicIds)) {
             $countQuery = Question::query()
                 ->where('status', 1)
+                ->where('hocky', 0)
                 ->whereIn('cat_id', $topicIds);
             if ($selectedLevel > 0) {
                 $countQuery->where('level', $selectedLevel - 1);
@@ -701,6 +943,7 @@ class HomeController extends Controller
         if (empty($questionIds)) {
             $questionQuery = Question::query()
                 ->where('status', 1)
+                ->where('hocky', 0)
                 ->where('cat_id', $taxonomyItemId);
 
             if ($practiceLevelParam > 0) {
@@ -730,6 +973,7 @@ class HomeController extends Controller
                 'user_id' => auth()->id(),
                 'type' => 1,
                 'taxonomy_item_id' => $taxonomyItemId,
+                'practice_mode' => 'topic',
                 'topic_title' => $practiceTopicTitle,
                 'total_questions' => count($questionIds),
                 'correct_count' => 0,
@@ -759,6 +1003,7 @@ class HomeController extends Controller
 
         $questionMap = Question::query()
             ->select(['id', 'title', 'content', 'result', 'type', 'cat_id'])
+            ->where('hocky', 0)
             ->whereIn('id', $questionIds)
             ->get()
             ->keyBy('id');
@@ -929,14 +1174,21 @@ class HomeController extends Controller
             ], 401);
         }
 
+        $practiceMode = (string) Request::input('practice_mode', 'topic');
+        $practiceMode = in_array($practiceMode, ['topic', 'semester'], true) ? $practiceMode : 'topic';
         $taxonomyItemId = (int) Request::input('taxonomy_item_id', 0);
+        $semester = (int) Request::input('semester', 0);
         $practiceLevelParam = (int) Request::input('practice_level', 0);
         $practiceLevel = $practiceLevelParam === 0 ? -1 : ($practiceLevelParam - 1);
         $practiceSessionKey = (string) Request::input('practice_session_key', '');
         $practiceAttemptId = (int) Request::input('practice_attempt_id', 0);
 
         if (empty($practiceSessionKey)) {
-            $practiceSessionKey = $this->buildPracticeSessionKey((int) $user->id, $taxonomyItemId, $practiceLevel);
+            if ($practiceMode === 'semester') {
+                $practiceSessionKey = $this->buildSemesterPracticeSessionKey((int) $user->id, $semester, $practiceLevel);
+            } else {
+                $practiceSessionKey = $this->buildPracticeSessionKey((int) $user->id, $taxonomyItemId, $practiceLevel);
+            }
         }
 
         $practiceSession = session($practiceSessionKey, []);
@@ -948,11 +1200,17 @@ class HomeController extends Controller
             ], 422);
         }
 
-        $questions = Question::withTrashed()
+        $questionsQuery = Question::withTrashed()
             ->select(['id', 'type', 'result', 'title', 'content', 'cat_id'])
-            ->whereIn('id', $questionIds)
-            ->get()
-            ->keyBy('id');
+            ->whereIn('id', $questionIds);
+
+        if ($practiceMode === 'semester') {
+            $questionsQuery->where('hocky', $semester > 0 ? $semester : 1);
+        } else {
+            $questionsQuery->where('cat_id', $taxonomyItemId);
+        }
+
+        $questions = $questionsQuery->get()->keyBy('id');
 
         $orderedQuestions = collect($questionIds)
             ->map(function ($id) use ($questions) {
@@ -961,11 +1219,16 @@ class HomeController extends Controller
             ->filter()
             ->values();
 
-        $taxonomy = TaxonomyItem::query()
-            ->where('taxonomy_id', 1)
-            ->find($taxonomyItemId);
+        $taxonomy = null;
+        if ($practiceMode !== 'semester') {
+            $taxonomy = TaxonomyItem::query()
+                ->where('taxonomy_id', 1)
+                ->find($taxonomyItemId);
+        }
 
-        $topicTitle = $this->buildPracticeTopicTitle($taxonomy->name ?? 'Dạng toán', $practiceLevelParam);
+        $topicTitle = $practiceMode === 'semester'
+            ? $this->buildSemesterPracticeTopicTitle($semester > 0 ? $semester : 1, $practiceLevelParam)
+            : $this->buildPracticeTopicTitle($taxonomy->name ?? 'Dạng toán', $practiceLevelParam);
         $answers = Request::input('answers', []);
         $correctCount = 0;
         $wrongCount = 0;
@@ -985,7 +1248,8 @@ class HomeController extends Controller
                 'exam_id' => null,
                 'user_id' => $user->id,
                 'type' => 1,
-                'taxonomy_item_id' => $taxonomyItemId,
+                'taxonomy_item_id' => $practiceMode === 'semester' ? 0 : $taxonomyItemId,
+                'practice_mode' => $practiceMode,
                 'topic_title' => $topicTitle,
                 'total_questions' => $orderedQuestions->count(),
                 'correct_count' => 0,
@@ -997,6 +1261,12 @@ class HomeController extends Controller
                 'started_at' => $startedAt > 0 ? now()->setTimestamp((int) floor($startedAt / 1000)) : now(),
                 'submitted_at' => null,
                 'question_ids' => json_encode(array_values($questionIds), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+        }
+
+        if (($attempt->practice_mode ?? '') !== $practiceMode) {
+            $attempt->update([
+                'practice_mode' => $practiceMode,
             ]);
         }
 
@@ -1087,6 +1357,7 @@ class HomeController extends Controller
             return redirect('/lich-su-lam-bai');
         }
 
+        $practiceMode = (string) ($attempt->practice_mode ?? 'topic');
         $practiceLevel = $this->getPracticeLevelFromTitle($attempt->topic_title ?? '');
         $savedQuestionIds = [];
         if (!empty($attempt->question_ids)) {
@@ -1094,6 +1365,25 @@ class HomeController extends Controller
             if (is_array($decoded)) {
                 $savedQuestionIds = array_values(array_filter($decoded, static fn ($value) => (int) $value > 0));
             }
+        }
+
+        if ($practiceMode === 'semester') {
+            $semester = $this->getSemesterPracticeFromTitle($attempt->topic_title ?? '');
+            $practiceLevelKey = $practiceLevel === 0 ? -1 : ($practiceLevel - 1);
+
+            if (!empty($savedQuestionIds)) {
+                session([
+                    $this->buildSemesterPracticeSessionKey((int) $user->id, $semester, $practiceLevelKey) => [
+                        'attempt_id' => $attempt->id,
+                        'question_ids' => $savedQuestionIds,
+                        'started_at' => optional($attempt->started_at)->timestamp ? optional($attempt->started_at)->timestamp * 1000 : now()->timestamp * 1000,
+                        'semester' => $semester,
+                        'level' => $practiceLevelKey,
+                    ],
+                ]);
+            }
+
+            return redirect('/luyen-de-cuoi-hk/' . $semester . '?level=' . $practiceLevel);
         }
 
         if (!empty($savedQuestionIds)) {
@@ -1115,6 +1405,7 @@ class HomeController extends Controller
     {
         $user = auth()->user();
         $filterType = Request::input('type', '');
+        $filterPracticeMode = Request::input('practice_mode', '');
         $filterTopic = Request::input('topic', '');
         $selectedAttemptId = (int) Request::input('attempt_id', 0);
         $selectedAttempt = null;
@@ -1124,6 +1415,11 @@ class HomeController extends Controller
             ->where('user_id', $user->id)
             ->when($filterType !== '' && $filterType !== null, function ($query) use ($filterType) {
                 $query->where('type', (int) $filterType);
+            })
+            ->when($filterPracticeMode !== '' && $filterPracticeMode !== null, function ($query) use ($filterPracticeMode) {
+                if (in_array($filterPracticeMode, ['topic', 'semester'], true)) {
+                    $query->where('practice_mode', $filterPracticeMode);
+                }
             })
             ->when($filterTopic !== '' && $filterTopic !== null, function ($query) use ($filterTopic) {
                 $query->where('taxonomy_item_id', (int) $filterTopic);
@@ -1137,11 +1433,24 @@ class HomeController extends Controller
         $subjectMap = [];
         $subjectIconMap = [];
         $subjectColorMap = [];
+        $practiceModeMap = [];
         $attemptTopicRows = !empty($attemptTopicIds)
             ? TaxonomyItem::whereIn('id', $attemptTopicIds)->get(['id', 'name', 'icon_name', 'color'])->keyBy('id')
             : collect();
 
         foreach ($attempts as $attempt) {
+            $practiceMode = (string) ($attempt->practice_mode ?? 'topic');
+            $practiceModeMap[$attempt->id] = $practiceMode;
+
+            if ($practiceMode === 'semester') {
+                $semester = $this->getSemesterPracticeFromTitle($attempt->topic_title ?? '');
+                $semesterMeta = $this->semesterPracticeMeta($semester);
+                $subjectMap[$attempt->id] = $semesterMeta['label'];
+                $subjectIconMap[$attempt->id] = $semesterMeta['icon'];
+                $subjectColorMap[$attempt->id] = $semesterMeta['color'];
+                continue;
+            }
+
             $topic = $attemptTopicRows[$attempt->taxonomy_item_id] ?? null;
             $subjectMap[$attempt->id] = $topic->name ?? 'Tổng hợp';
             $subjectIconMap[$attempt->id] = $topic->icon_name ?? 'calculate';
@@ -1227,10 +1536,12 @@ class HomeController extends Controller
             'summary' => $summary,
             'topics' => $topics,
             'filterType' => $filterType,
+            'filterPracticeMode' => $filterPracticeMode,
             'filterTopic' => $filterTopic,
             'subjectMap' => $subjectMap,
             'subjectIconMap' => $subjectIconMap,
             'subjectColorMap' => $subjectColorMap,
+            'practiceModeMap' => $practiceModeMap,
             'selectedAttempt' => $selectedAttempt,
             'selectedAttemptRows' => $selectedAttemptRows,
             'selectedAttemptId' => $selectedAttemptId,

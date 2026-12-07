@@ -15,6 +15,7 @@ class ExamAttempt extends Model
         'user_id',
         'type',
         'taxonomy_item_id',
+        'practice_mode',
         'topic_title',
         'total_questions',
         'correct_count',

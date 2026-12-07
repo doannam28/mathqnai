@@ -124,6 +124,67 @@
                     </div>
                 </section>
 
+                <section class="panel-card mb-3 mb-xl-4">
+                    <div class="panel-header px-4 pt-4 pb-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <h2 class="section-title mb-0">Luyện đề cuối HK</h2>
+                        <a href="/luyen-de-cuoi-hk" class="btn btn-outline-primary btn-sm px-3">Mở trang luyện đề</a>
+                    </div>
+                    <div class="px-3 px-md-4 pb-4">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                            <div class="fw-semibold me-1">Chọn mức độ</div>
+                            @php
+                                $semesterLevelOptions = [
+                                    0 => ['label' => 'Random', 'href' => '/luyen-de-cuoi-hk?level=0', 'class' => 'secondary'],
+                                    1 => ['label' => 'Dễ', 'href' => '/luyen-de-cuoi-hk?level=1', 'class' => 'primary'],
+                                    2 => ['label' => 'Trung bình', 'href' => '/luyen-de-cuoi-hk?level=2', 'class' => 'warning'],
+                                    3 => ['label' => 'Khó', 'href' => '/luyen-de-cuoi-hk?level=3', 'class' => 'danger'],
+                                ];
+                            @endphp
+                            @foreach($semesterLevelOptions as $option)
+                                <a href="{{ $option['href'] }}" class="badge rounded-pill text-bg-{{ $option['class'] }} text-decoration-none px-3 py-2">{{ $option['label'] }}</a>
+                            @endforeach
+                        </div>
+                        <div class="row g-3">
+                            @php
+                                $semesterCards = [
+                                    1 => [
+                                        'label' => 'Học kỳ I',
+                                        'icon' => 'school',
+                                        'color' => '#2563eb',
+                                        'count' => (int) ($semesterPracticeCounts[1] ?? 0),
+                                    ],
+                                    2 => [
+                                        'label' => 'Học kỳ II',
+                                        'icon' => 'menu_book',
+                                        'color' => '#dc2626',
+                                        'count' => (int) ($semesterPracticeCounts[2] ?? 0),
+                                    ],
+                                ];
+                            @endphp
+                            @foreach($semesterCards as $semester => $card)
+                                <div class="col-12 col-md-6">
+                                    <a href="{{ url('/luyen-de-cuoi-hk/' . $semester) }}" class="d-flex flex-column h-100 text-decoration-none border rounded-4 p-4 bg-white shadow-sm">
+                                        <div class="d-flex align-items-center gap-3 mb-3">
+                                            <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                                                 style="width: 64px; height: 64px; background: {{ $card['color'] }}18; color: {{ $card['color'] }};">
+                                                <span class="material-symbols-outlined" style="font-size: 30px; line-height: 1;">{{ $card['icon'] }}</span>
+                                            </div>
+                                            <div class="flex-grow-1">
+                                                <div class="fw-bold fs-5 lh-sm">{{ $card['label'] }}</div>
+                                                <div class="text-muted small">Luyện đề theo học kỳ</div>
+                                            </div>
+                                        </div>
+                                        <div class="mt-auto d-flex align-items-center justify-content-between">
+                                            <span class="fw-semibold text-dark">{{ number_format($card['count']) }} câu hỏi</span>
+                                            <span class="btn btn-sm btn-outline-primary px-3">Bắt đầu</span>
+                                        </div>
+                                    </a>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </section>
+
                 <section class="panel-card progress-card">
                     <div class="row g-0">
                         <div class="col-12 col-lg-7 border-end-lg">
@@ -139,6 +200,7 @@
                                     <small>Đánh giá năng lực</small>
                                 </a>
                                 <a href="/thi-thu" class="quick-card quick-green"><i class="bi bi-file-earmark-text"></i><strong>Thi thử</strong><small>Làm đề thi thử</small></a>
+                                <a href="/luyen-de-cuoi-hk" class="quick-card quick-orange"><i class="bi bi-journal-text"></i><strong>Luyện đề cuối HK</strong><small>Chọn HKI hoặc HKII</small></a>
                                 <a href="/luyen-tap" class="quick-card quick-purple"><i class="bi bi-book"></i><strong>Luyện tập</strong><small>Củng cố kiến thức</small></a>
                             </div>
                         </div>

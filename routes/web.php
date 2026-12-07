@@ -30,7 +30,8 @@ Route::middleware('auth:web')->group(function () {
     Route::post('/tai-khoan', [\App\Http\Controllers\UsersController::class, 'updateAccount']);
     Route::post('/tai-khoan/muc-tieu-diem-so', [\App\Http\Controllers\UsersController::class, 'updateTargetScore'])->name('tai-khoan.target-score');
     Route::get('/kiem-tra-dau-vao', [\App\Http\Controllers\HomeController::class, 'kiem_tra_dau_vao']);
-    Route::get('/thi-thu', [\App\Http\Controllers\HomeController::class, 'thi_thu']);
+    Route::get('/thi-thu/{examId?}', [\App\Http\Controllers\HomeController::class, 'thi_thu'])->whereNumber('examId');
+    Route::get('/luyen-de-cuoi-hk/{semester?}', [\App\Http\Controllers\HomeController::class, 'luyen_de_cuoi_hk'])->whereNumber('semester');
     Route::get('/luyen-tap/tiep-tuc/{attemptId}', [\App\Http\Controllers\HomeController::class, 'resumeLuyenTap'])->name('luyen-tap.resume');
     Route::get('/luyen-tap/{taxonomyItemId?}/{level?}', [\App\Http\Controllers\HomeController::class, 'luyen_tap']);
     Route::get('/lich-su-lam-bai', [\App\Http\Controllers\HomeController::class, 'lich_su_lam_bai']);

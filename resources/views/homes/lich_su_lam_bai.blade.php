@@ -58,6 +58,10 @@
         1 => 'Luyện tập',
         2 => 'Thi thử',
     ];
+    $practiceModeLabels = [
+        'topic' => 'Luyện tập',
+        'semester' => 'Luyện đề cuối HK',
+    ];
 
     $statusMeta = [
         0 => ['text' => 'Chưa hoàn thành', 'class' => 'warning', 'icon' => 'bi-clock-history'],
@@ -102,6 +106,14 @@
                 </select>
             </div>
             <div class="col-md-4 col-lg-3">
+                <label class="form-label fw-semibold">Mục luyện</label>
+                <select name="practice_mode" class="form-select">
+                    <option value="">Tất cả</option>
+                    <option value="topic" {{ (string)($filterPracticeMode ?? '') === 'topic' ? 'selected' : '' }}>Luyện tập</option>
+                    <option value="semester" {{ (string)($filterPracticeMode ?? '') === 'semester' ? 'selected' : '' }}>Luyện đề cuối HK</option>
+                </select>
+            </div>
+            <div class="col-md-4 col-lg-3">
                 <label class="form-label fw-semibold">Chủ đề</label>
                 <select name="topic" class="form-select">
                     <option value="">Tất cả</option>
@@ -135,7 +147,11 @@
                     <tbody>
                     @foreach($attempts as $attempt)
                         @php
+                            $practiceMode = (string) ($practiceModeMap[$attempt->id] ?? ($attempt->practice_mode ?? 'topic'));
                             $typeLabel = $typeLabels[(int) ($attempt->type ?? 0)] ?? 'Bài làm';
+                            if ((int) ($attempt->type ?? 0) === 1) {
+                                $typeLabel = $practiceModeLabels[$practiceMode] ?? $typeLabel;
+                            }
                             $typeMeta = [
                                 0 => ['bg' => '#f59e0b', 'fg' => '#92400e'],
                                 1 => ['bg' => '#8b5cf6', 'fg' => '#6d28d9'],
@@ -153,6 +169,7 @@
                                 ? $attempt->topic_title
                                 : (((int) ($attempt->type ?? 0) === 0) ? 'Làm bài kiểm tra đầu vào' : 'Không có tiêu đề');
                             $isPractice = (int) ($attempt->type ?? 0) === 1;
+                            $isSemesterPractice = $isPractice && $practiceMode === 'semester';
                             $iconMap = [
                                 0 => 'bi-clipboard2-check',
                                 1 => 'bi-book',
@@ -160,7 +177,7 @@
                             ];
                             $rowColor = $isPractice ? ($subjectColorMap[$attempt->id] ?? '#2563eb') : '#2563eb';
                             $rowIcon = $isPractice
-                                ? ($subjectIconMap[$attempt->id] ?? 'calculate')
+                                ? ($subjectIconMap[$attempt->id] ?? ($isSemesterPractice ? 'school' : 'calculate'))
                                 : ($iconMap[(int) ($attempt->type ?? 0)] ?? 'bi-clipboard2-check');
                             $subjectColor = $subjectColorMap[$attempt->id] ?? '#2563eb';
                             $scoreClass = 'text-dark';

@@ -6,6 +6,7 @@
         'dashboard' => request()->is('dashboard'),
         'kiem-tra-dau-vao' => request()->is('kiem-tra-dau-vao*'),
         'thi-thu' => request()->is('thi-thu*'),
+        'luyen-de-cuoi-hk' => request()->is('luyen-de-cuoi-hk*'),
         'luyen-tap' => request()->is('luyen-tap*'),
         'lich-su-lam-bai' => request()->is('lich-su-lam-bai*'),
         'tai-khoan' => request()->is('tai-khoan*'),
@@ -67,6 +68,7 @@
                 <a class="nav-link {{ $navActive['dashboard'] ? 'active' : '' }}" href="/dashboard" @if($navActive['dashboard']) aria-current="page" @endif><i class="bi bi-house-door-fill"></i><span>Trang chủ</span></a>
                 <a class="nav-link {{ $navActive['kiem-tra-dau-vao'] ? 'active' : '' }}" href="/kiem-tra-dau-vao" @if($navActive['kiem-tra-dau-vao']) aria-current="page" @endif><i class="bi bi-clipboard2-check"></i><span>Kiểm tra đầu vào</span></a>
                 <a class="nav-link {{ $navActive['thi-thu'] ? 'active' : '' }}" href="/thi-thu" @if($navActive['thi-thu']) aria-current="page" @endif><i class="bi bi-file-earmark-text"></i><span>Thi thử</span></a>
+                <a class="nav-link {{ $navActive['luyen-de-cuoi-hk'] ? 'active' : '' }}" href="/luyen-de-cuoi-hk" @if($navActive['luyen-de-cuoi-hk']) aria-current="page" @endif><i class="bi bi-journal-text"></i><span>Luyện đề cuối HK</span></a>
                 <a class="nav-link {{ $navActive['luyen-tap'] ? 'active' : '' }}" href="/luyen-tap" @if($navActive['luyen-tap']) aria-current="page" @endif><i class="bi bi-book"></i><span>Luyện tập</span></a>
                 <a class="nav-link {{ $navActive['lich-su-lam-bai'] ? 'active' : '' }}" href="/lich-su-lam-bai" @if($navActive['lich-su-lam-bai']) aria-current="page" @endif><i class="bi bi-clock"></i><span>Lịch sử làm bài</span></a>
                 <a class="nav-link {{ $navActive['tai-khoan'] ? 'active' : '' }}" href="/tai-khoan" @if($navActive['tai-khoan']) aria-current="page" @endif><i class="bi bi-person"></i><span>Tài khoản</span></a>
