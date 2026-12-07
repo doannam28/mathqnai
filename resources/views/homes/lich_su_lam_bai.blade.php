@@ -314,9 +314,12 @@
                         if ($questionTitle === '') {
                             $questionTitle = 'Câu hỏi #' . (int) ($row->question_id ?? 0);
                         }
+                        $studentAnswer = trim((string) ($row->answer ?? ''));
                         $questionContent = trim((string) ($row->question_content ?? ''));
                         $questionContent = html_entity_decode($questionContent, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-                        $explanation = html_entity_decode(trim((string) ($row->explanation ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                        $explanation = $studentAnswer === '' || $studentAnswer === '-'
+                            ? 'Vì em không chọn đáp án nên AI sẽ không giải thích lỗi sai.'
+                            : html_entity_decode(trim((string) ($row->explanation ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                         $questionContent = preg_replace('/(?<!\\\\)\$(.+?)(?<!\\\\)\$/s', '\\\\($1\\\\)', $questionContent) ?? $questionContent;
                         $explanation = preg_replace('/(?<!\\\\)\$(.+?)(?<!\\\\)\$/s', '\\\\($1\\\\)', $explanation) ?? $explanation;
                     @endphp

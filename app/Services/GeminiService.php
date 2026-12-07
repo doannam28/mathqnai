@@ -25,6 +25,10 @@ class GeminiService
                 continue;
             }
 
+            if ($this->shouldSkipStudentAnswer((string) ($item['student_answer'] ?? ''))) {
+                continue;
+            }
+
             $results[$questionId] = $this->generateExplanationForItem($item, $apiKey);
         }
 
@@ -101,7 +105,7 @@ class GeminiService
         }
 
         $text = trim((string) data_get($response->json(), 'candidates.0.content.parts.0.text', ''));
-        return $this->parseExplanationPayload($text);
+        return $this->normalizeExplanationText($this->parseExplanationPayload($text));
     }
 
     protected function buildPrompt(array $item): string
@@ -124,8 +128,13 @@ Yêu cầu:
 - Chỉ trả về JSON thuần, không markdown, không giải thích ngoài JSON.
 - Output là một object JSON có 2 khóa: question_id và explanation.
 - explanation tối đa 2-4 câu, ngắn gọn, thân thiện, dễ hiểu.
-- Nếu câu trả lời học sinh sai do nhầm dấu, nhầm công thức, hoặc nhầm bước tính thì nêu rõ lỗi đó.
-- Nếu có ảnh đính kèm thì hãy đọc ảnh để hiểu nội dung câu hỏi.
+- Luôn bám sát đúng đề bài và đúng nguyên nhân sai của học sinh, không nói chung chung.
+- Nếu học sinh làm sai thì phải nêu rõ: đáp án đúng là gì, học sinh sai ở đâu, và vì sao đáp án đúng mới đúng.
+- Không được tự ý suy đoán lỗi như "điều kiện xác định", "rút gọn căn thức", "nhầm dấu" nếu đề bài không thật sự có nội dung đó.
+- Nếu câu hỏi là ảnh, hãy đọc nội dung trong ảnh thật kỹ rồi giải thích đúng theo chính câu hỏi đó, không suy diễn ngoài ảnh.
+- Với câu trắc nghiệm, hãy nêu rõ phương án học sinh chọn và phương án đúng.
+- Với bài toán hình ảnh có số liệu/ký hiệu, hãy trích đúng số liệu/ký hiệu trong ảnh trước khi giải thích.
+- Không mở đầu bằng "Chào em," hay lời chào tương tự.
 - Không nhắc đến AI.
 - Không thêm khóa khác ngoài question_id và explanation.
 
@@ -161,6 +170,36 @@ PROMPT;
 
         $explanation = trim((string) ($decoded['explanation'] ?? ''));
         return $explanation;
+    }
+
+    public function normalizeExplanationText(string $text): string
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return '';
+        }
+
+        $text = preg_replace('/^chào em[\\s,!.:-]*/iu', '', $text) ?? $text;
+        $text = trim($text);
+        if ($text === '') {
+            return '';
+        }
+
+        if (!$this->looksLikeMojibake($text)) {
+            return $text;
+        }
+
+        $converted = @iconv('UTF-8', 'Windows-1252//IGNORE', $text);
+        if (!is_string($converted)) {
+            return $text;
+        }
+
+        $converted = trim($converted);
+        if ($converted === '' || !mb_check_encoding($converted, 'UTF-8')) {
+            return $text;
+        }
+
+        return $converted;
     }
 
     protected function extractImagePaths(array $item): array
@@ -271,6 +310,18 @@ PROMPT;
         }
         $parts[] = 'Hãy so sánh từng bước làm để tìm chỗ sai và sửa lại.';
 
-        return implode(' ', $parts);
+        return $this->normalizeExplanationText(implode(' ', $parts));
+    }
+
+    protected function shouldSkipStudentAnswer(string $answer): bool
+    {
+        $answer = trim($answer);
+
+        return $answer === '' || $answer === '-';
+    }
+
+    protected function looksLikeMojibake(string $text): bool
+    {
+        return str_contains($text, 'Ã');
     }
 }

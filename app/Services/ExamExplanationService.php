@@ -35,12 +35,18 @@ class ExamExplanationService
             if ($questionId <= 0 || $resultId <= 0) {
                 continue;
             }
+            if ($this->shouldSkipStudentAnswer($studentAnswer)) {
+                continue;
+            }
 
             $cached = $this->findCachedExplanation($questionId, $studentAnswer);
-            if ($cached !== null && trim((string) ($cached['explanation'] ?? '')) !== '') {
+            $cachedExplanation = $cached !== null
+                ? $this->geminiService->normalizeExplanationText((string) ($cached['explanation'] ?? ''))
+                : '';
+            if ($cached !== null && $cachedExplanation !== '') {
                 $cachedItems[] = [
                     'item' => $item,
-                    'explanation' => trim((string) $cached['explanation']),
+                    'explanation' => $cachedExplanation,
                     'model' => (string) ($cached['model'] ?? 'cache'),
                 ];
                 continue;
@@ -85,7 +91,7 @@ class ExamExplanationService
                 continue;
             }
 
-            $explanation = trim((string) ($explanations[$questionId] ?? ''));
+            $explanation = $this->geminiService->normalizeExplanationText((string) ($explanations[$questionId] ?? ''));
             if ($explanation === '') {
                 continue;
             }
@@ -122,6 +128,11 @@ class ExamExplanationService
                 continue;
             }
 
+            $studentAnswer = trim((string) ($row->answer ?? ''));
+            if ($this->shouldSkipStudentAnswer($studentAnswer)) {
+                continue;
+            }
+
             $questionMeta = $questionMetaById[$questionId] ?? [];
             $items[] = [
                 'question_id' => $questionId,
@@ -130,7 +141,7 @@ class ExamExplanationService
                 'question' => (string) ($questionMeta['question'] ?? ''),
                 'image_paths' => (array) ($questionMeta['image_paths'] ?? []),
                 'correct_answer' => (string) ($row->correct_answer ?? ''),
-                'student_answer' => (string) ($row->answer ?? ''),
+                'student_answer' => $studentAnswer,
             ];
         }
 
@@ -168,6 +179,13 @@ class ExamExplanationService
         }
 
         return null;
+    }
+
+    protected function shouldSkipStudentAnswer(string $answer): bool
+    {
+        $answer = trim($answer);
+
+        return $answer === '' || $answer === '-';
     }
 
     protected function normalizeAnswerForCache(string $answer): string
