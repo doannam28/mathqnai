@@ -77,6 +77,7 @@ class SettingsController extends AdminController
         $form->number('time_test', __('Thời gian làm bài kiểm tra đầu vào (phút)'));
         $form->number('time_exam', __('Thời gian làm bài thi thử (phút)'));
         $form->text('target_score', __('Mục tiêu điểm số'));
+        $form->textarea('promt', __('Promt for AI'));
         //$form->image('img_soicau', __('Img soi cầu'));
 
         //$form->tinyEditor('soicau1', __('Soi cầu 2'))->default($content->soicau1 ?? "");

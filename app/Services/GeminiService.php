@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Settings;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -120,8 +121,27 @@ class GeminiService
         ];
 
         $jsonInput = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $customPrompt = trim((string) (Settings::first()?->promt ?? ''));
+        if ($customPrompt !== '') {
+            return $this->buildPromptFromTemplate($customPrompt, $jsonInput);
+        }
 
-        return <<<PROMPT
+        return $this->buildDefaultPrompt($jsonInput);
+    }
+
+    protected function buildPromptFromTemplate(string $template, string $jsonInput): string
+    {
+        return trim($template) . "\n\n" . $this->promptSuffix($jsonInput);
+    }
+
+    protected function buildDefaultPrompt(string $jsonInput): string
+    {
+        return $this->promptBody() . "\n\n" . $this->promptSuffix($jsonInput);
+    }
+
+    protected function promptBody(): string
+    {
+        return <<<'PROMPT'
 Bạn là giáo viên Toán THCS. Hãy giải thích ngắn, dễ hiểu cho học sinh lớp 6-9.
 
 Yêu cầu:
@@ -137,7 +157,12 @@ Yêu cầu:
 - Không mở đầu bằng "Chào em," hay lời chào tương tự.
 - Không nhắc đến AI.
 - Không thêm khóa khác ngoài question_id và explanation.
+PROMPT;
+    }
 
+    protected function promptSuffix(string $jsonInput): string
+    {
+        return <<<PROMPT
 Input JSON:
 {$jsonInput}
 

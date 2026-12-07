@@ -403,7 +403,7 @@
                         </div>
                         <div style="margin-top: .5rem; font-size: .95rem; font-weight: 700;">${percent}% hoàn thành</div>
                         <div style="margin-top: 1rem; font-size: .95rem; text-align: left; opacity: .95;">
-                            Bạn có thể xem lại chi tiết từng câu sai và giải thích AI ở trang <strong><a href="/lich-su-lam-bai" title="Lịch sử làm bài"> Lịch sử làm bài</a></strong>.
+                            Bạn có thể xem lại chi tiết từng câu sai và giải thích AI ở trang <strong><a href="/lich-su-lam-bai" style="color:#fff" title="Lịch sử làm bài"> Lịch sử làm bài</a></strong>.
                         </div>
                     `,
                     confirmButtonText: 'Đóng',
