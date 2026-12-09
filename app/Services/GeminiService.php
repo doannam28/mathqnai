@@ -117,7 +117,7 @@ class GeminiService
             'question' => (string) ($item['question'] ?? ''),
             'correct_answer' => (string) ($item['correct_answer'] ?? ''),
             'student_answer' => (string) ($item['student_answer'] ?? ''),
-            'has_image' => !empty($item['image_paths']),
+            'has_image' => !empty($this->extractImagePaths($item)),
         ];
 
         $jsonInput = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -250,6 +250,14 @@ PROMPT;
         $src = trim($src);
         if ($src === '') {
             return null;
+        }
+
+        // Đã là đường dẫn tuyệt đối tới file nằm trong public/ (do HomeController trả về).
+        $real = @realpath($src);
+        $publicRoot = @realpath(public_path());
+        if ($real !== false && $publicRoot !== false && is_file($real)
+            && strpos($real, $publicRoot . DIRECTORY_SEPARATOR) === 0) {
+            return $real;
         }
 
         $parts = parse_url($src);
