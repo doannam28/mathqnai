@@ -26,7 +26,7 @@ class ExamsController extends BaseAdminController
      *
      * @var string
      */
-    protected $title = 'Từ khóa';
+    protected $title = 'Đề thi';
 
     protected function getQuestionLevelLabel($level): string
     {
