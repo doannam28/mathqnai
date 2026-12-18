@@ -6,6 +6,7 @@ use App\Helpers\Utility;
 use App\Models\Category;
 use App\Models\Question;
 use App\Models\TaxonomyItem;
+use App\Services\QuestionImportService;
 use Encore\Admin\Form;
 use Encore\Admin\Grid;
 use Encore\Admin\Layout\Content;
@@ -374,10 +375,19 @@ class QuestionController extends BaseAdminController
         );
 
         $fullPath = Storage::disk('admin')->path($sourcePath);
-        if ($extension === 'pdf') {
-            $blocks = $this->extractQuestionBlocksFromPdfText($fullPath);
-        } else {
-            $blocks = $this->extractQuestionBlocksFromDocx($fullPath);
+        $importer = app(QuestionImportService::class);
+        try {
+            if ($extension === 'pdf') {
+                $blocks = $importer->extractQuestionBlocksFromPdf($fullPath);
+            } else {
+                $blocks = $importer->extractQuestionBlocksFromDocx($fullPath);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect(url(config('admin.route.prefix') . '/questions/import'))
+                ->withInput(Request::except('file'))
+                ->with('question_import_error', 'Không đọc được nội dung câu hỏi từ file. Hãy kiểm tra cấu trúc file.');
         }
 
         if (empty($blocks)) {
@@ -404,7 +414,7 @@ class QuestionController extends BaseAdminController
             $question->level = $level;
             $question->cat_id = $catId;
             $question->type = $type;
-            $question->content = $this->renderQuestionBlockHtml($block['lines'] ?? []);
+            $question->content = $importer->renderQuestionBlockHtml($block['lines'] ?? []);
             $question->result = null;
             $question->status = 1;
             $question->save();
@@ -413,187 +423,6 @@ class QuestionController extends BaseAdminController
 
         return redirect(url(config('admin.route.prefix') . '/questions/import'))
             ->with('question_import_message', 'Đã import thành công ' . $createdCount . ' câu hỏi.');
-    }
-
-    protected function extractQuestionBlocksFromDocx(string $path): array
-    {
-        $zip = new \ZipArchive();
-        if ($zip->open($path) !== true) {
-            throw new \RuntimeException('Không thể đọc file DOCX.');
-        }
-
-        $xml = $zip->getFromName('word/document.xml');
-        $zip->close();
-
-        if ($xml === false) {
-            throw new \RuntimeException('Không tìm thấy nội dung trong file DOCX.');
-        }
-
-        $previous = libxml_use_internal_errors(true);
-        $dom = new \DOMDocument();
-        $dom->loadXML($xml);
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-
-        $xpath = new \DOMXPath($dom);
-        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
-
-        $paragraphs = [];
-        foreach ($xpath->query('//w:body/w:p') as $paragraph) {
-            $parts = [];
-            foreach ($xpath->query('.//w:t | .//w:tab | .//w:br', $paragraph) as $node) {
-                if ($node->nodeName === 'w:t') {
-                    $parts[] = $node->textContent;
-                } elseif ($node->nodeName === 'w:tab') {
-                    $parts[] = "\t";
-                } else {
-                    $parts[] = "\n";
-                }
-            }
-
-            $paragraphs[] = trim(implode('', $parts));
-        }
-
-        $blocks = [];
-        $currentBlock = null;
-        foreach ($paragraphs as $line) {
-            $line = trim((string) $line);
-            if ($line === '') {
-                continue;
-            }
-
-            if ($this->isQuestionHeadingText($line)) {
-                if ($currentBlock !== null && !empty($currentBlock['lines'])) {
-                    $blocks[] = $currentBlock;
-                }
-
-                $currentBlock = [
-                    'lines' => [],
-                ];
-                continue;
-            }
-
-            if ($currentBlock === null) {
-                continue;
-            }
-
-            $currentBlock['lines'][] = $line;
-        }
-
-        if ($currentBlock !== null && !empty($currentBlock['lines'])) {
-            $blocks[] = $currentBlock;
-        }
-
-        return $blocks;
-    }
-
-    protected function isQuestionHeadingText(string $text): bool
-    {
-        return (bool) preg_match('/^(?:Câu|Cau)\s*\d+\s*[:.\)-]?\s*$/iu', trim($text));
-    }
-
-    protected function stripQuestionHeadingText(string $text): string
-    {
-        if (preg_match('/^(?:Câu|Cau)\s*\d+\s*[:.\)-]?\s*(.*)$/iu', trim($text), $matches)) {
-            return trim((string) ($matches[1] ?? ''));
-        }
-
-        return trim($text);
-    }
-
-    protected function renderQuestionBlockHtml(array $lines): string
-    {
-        $lines = array_values(array_filter(array_map(static fn ($line) => trim((string) $line), $lines), static fn ($line) => $line !== ''));
-        if (empty($lines)) {
-            return '';
-        }
-
-        $html = '';
-        foreach ($lines as $line) {
-            $html .= '<p>' . $this->lineToMathHtml($line) . '</p>';
-        }
-
-        return $html;
-    }
-
-    protected function lineToMathHtml(string $line): string
-    {
-        $line = str_replace(['−', '–'], '-', $line);
-        $pattern = '/(√\s*(?:\([^\)]+\)|[A-Za-z0-9]+)|[A-Za-z0-9\)\]]+[²³]|-?\d+\s*\/\s*-?\d+|π|×|÷)/u';
-        $parts = preg_split($pattern, $line, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [];
-        $html = '';
-
-        foreach ($parts as $part) {
-            $part = (string) $part;
-            if ($part === '') {
-                continue;
-            }
-
-            if ($this->isMathToken($part)) {
-                $html .= '\\(' . $this->mathTokenToLatex($part) . '\\)';
-                continue;
-            }
-
-            $html .= $this->escapeHtmlPreservingSpaces($part);
-        }
-
-        return $html;
-    }
-
-    protected function escapeHtmlPreservingSpaces(string $text): string
-    {
-        $escaped = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        return preg_replace_callback('/ {2,}/', static function ($matches) {
-            return str_repeat('&nbsp;', strlen($matches[0]));
-        }, $escaped) ?? $escaped;
-    }
-
-    protected function isMathToken(string $part): bool
-    {
-        return (bool) preg_match('/^√\s*(?:\([^\)]+\)|[A-Za-z0-9]+)$|^[A-Za-z0-9\)\]]+[²³]$|^-?\d+\s*\/\s*-?\d+$|^π$|^×$|^÷$/u', $part);
-    }
-
-    protected function mathTokenToLatex(string $part): string
-    {
-        $part = trim($part);
-
-        if (preg_match('/^√\s*(?:\(([^)]+)\)|([A-Za-z0-9]+))$/u', $part, $matches)) {
-            $content = $matches[1] !== '' ? $matches[1] : ($matches[2] ?? '');
-            return '\\sqrt{' . $this->escapeLatex($content) . '}';
-        }
-
-        if (preg_match('/^([A-Za-z0-9\)\]]+)([²³])$/u', $part, $matches)) {
-            $base = $matches[1] ?? '';
-            $sup = ($matches[2] ?? '') === '²' ? '2' : '3';
-            return $this->escapeLatex($base) . '^{' . $sup . '}';
-        }
-
-        if (preg_match('/^(-?\d+)\s*\/\s*(-?\d+)$/u', $part, $matches)) {
-            return '\\frac{' . $this->escapeLatex($matches[1] ?? '') . '}{' . $this->escapeLatex($matches[2] ?? '') . '}';
-        }
-
-        return match ($part) {
-            'π' => '\\pi',
-            '×' => '\\times',
-            '÷' => '\\div',
-            default => $this->escapeLatex($part),
-        };
-    }
-
-    protected function escapeLatex(string $text): string
-    {
-        return strtr($text, [
-            '\\' => '\\textbackslash{}',
-            '{' => '\\{',
-            '}' => '\\}',
-            '$' => '\\$',
-            '&' => '\\&',
-            '#' => '\\#',
-            '%' => '\\%',
-            '_' => '\\_',
-            '^' => '\\^{}',
-            '~' => '\\~{}',
-        ]);
     }
 
     /**
