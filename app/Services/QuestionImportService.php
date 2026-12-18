@@ -89,18 +89,16 @@ class QuestionImportService
 
         foreach ($lines as $line) {
             $line = $this->normalizeImportLine((string) $line);
-            if ($line === '') {
+            if ($this->isBlankImportLine($line)) {
                 continue;
             }
 
             $heading = $this->matchQuestionHeading($line);
             if ($heading !== null) {
-                if ($currentBlock !== null && !empty($currentBlock['lines'])) {
-                    $blocks[] = $currentBlock;
-                }
+                $this->flushQuestionBlock($blocks, $currentBlock);
 
                 $currentBlock = ['lines' => []];
-                if ($heading['rest'] !== '') {
+                if (!$this->isBlankImportLine($heading['rest'])) {
                     $currentBlock['lines'][] = $heading['rest'];
                 }
                 continue;
@@ -113,9 +111,7 @@ class QuestionImportService
             $currentBlock['lines'][] = $line;
         }
 
-        if ($currentBlock !== null && !empty($currentBlock['lines'])) {
-            $blocks[] = $currentBlock;
-        }
+        $this->flushQuestionBlock($blocks, $currentBlock);
 
         return $blocks;
     }
@@ -126,13 +122,13 @@ class QuestionImportService
     public function renderQuestionBlockHtml(array $lines): string
     {
         $html = '';
-        foreach ($lines as $line) {
-            $line = trim((string) $line);
-            if ($line === '') {
+        foreach ($this->trimQuestionLines($lines) as $line) {
+            $lineHtml = $this->lineToHtml($line);
+            if ($this->isBlankRenderedHtml($lineHtml)) {
                 continue;
             }
 
-            $html .= '<p>' . $this->lineToHtml($line) . '</p>';
+            $html .= '<p>' . $lineHtml . '</p>';
         }
 
         return $html;
@@ -149,7 +145,7 @@ class QuestionImportService
         $lines = [];
         foreach ($parts as $part) {
             $part = $this->normalizeImportLine($part);
-            if ($part !== '') {
+            if (!$this->isBlankImportLine($part)) {
                 $lines[] = $part;
             }
         }
@@ -191,7 +187,7 @@ class QuestionImportService
                 }
 
                 $cellText = $this->normalizeImportLine(implode(' ', $cellLines));
-                if ($cellText !== '') {
+                if (!$this->isBlankImportLine($cellText)) {
                     $lines[] = $cellText;
                 }
             }
@@ -604,14 +600,51 @@ class QuestionImportService
     }
 
     /**
+     * @param list<array{lines: list<string>}> $blocks
+     * @param array{lines: list<string>}|null $currentBlock
+     */
+    protected function flushQuestionBlock(array &$blocks, ?array &$currentBlock): void
+    {
+        if ($currentBlock === null) {
+            return;
+        }
+
+        $lines = $this->trimQuestionLines($currentBlock['lines'] ?? []);
+        if ($lines !== []) {
+            $blocks[] = ['lines' => $lines];
+        }
+
+        $currentBlock = null;
+    }
+
+    /**
+     * @param list<string> $lines
+     * @return list<string>
+     */
+    protected function trimQuestionLines(array $lines): array
+    {
+        $filtered = [];
+        foreach ($lines as $line) {
+            $line = $this->normalizeImportLine((string) $line);
+            if ($this->isBlankImportLine($line)) {
+                continue;
+            }
+            $filtered[] = $line;
+        }
+
+        return $filtered;
+    }
+
+    /**
      * @return array{number:int, rest:string}|null
      */
     protected function matchQuestionHeading(string $text): ?array
     {
-        if (preg_match('/^(?:Câu|Cau)\s*(\d+)\s*[:.\)-]?\s*(.*)$/iu', $text, $matches)) {
+        $text = $this->normalizeImportLine($text);
+        if (preg_match('/^(?:Câu|Cau)\s*(\d+)\s*[:.\)\-\x{FF1A}]?\s*(.*)$/iu', $text, $matches)) {
             return [
                 'number' => (int) $matches[1],
-                'rest' => trim((string) ($matches[2] ?? '')),
+                'rest' => $this->normalizeImportLine((string) ($matches[2] ?? '')),
             ];
         }
 
@@ -620,10 +653,39 @@ class QuestionImportService
 
     protected function normalizeImportLine(string $text): string
     {
-        $text = str_replace(["\u{00A0}", "\u{202F}", "\u{2007}", "\t"], ' ', $text);
-        $text = preg_replace('/[ ]{2,}/u', ' ', $text) ?? $text;
+        if (class_exists(\Normalizer::class)) {
+            $normalized = \Normalizer::normalize($text, \Normalizer::FORM_C);
+            if (is_string($normalized)) {
+                $text = $normalized;
+            }
+        } else {
+            $text = str_replace(["a\u{0302}", "A\u{0302}"], ['â', 'Â'], $text);
+        }
+
+        $text = str_replace(["\r\n", "\r", "\n"], ' ', $text);
+        $text = preg_replace('/[\x{00AD}\x{180E}\x{200B}-\x{200D}\x{2060}\x{FEFF}]/u', '', $text) ?? $text;
+        $text = preg_replace('/\p{Cf}/u', '', $text) ?? $text;
+        $text = preg_replace('/[\x{0000}-\x{0008}\x{000B}\x{000C}\x{000E}-\x{001F}\x{007F}]/u', '', $text) ?? $text;
+        $text = preg_replace('/[\t\f\v\p{Z}]+/u', ' ', $text) ?? $text;
+        $text = preg_replace('/ {2,}/u', ' ', $text) ?? $text;
 
         return trim($text);
+    }
+
+    protected function isBlankImportLine(string $text): bool
+    {
+        return $this->normalizeImportLine($text) === '';
+    }
+
+    protected function isBlankRenderedHtml(string $html): bool
+    {
+        if (stripos($html, '<img') !== false) {
+            return false;
+        }
+
+        $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return $this->isBlankImportLine($text);
     }
 
     protected function lineToHtml(string $line): string
@@ -766,7 +828,7 @@ class QuestionImportService
                     }
                 }
                 $line = $this->normalizeImportLine($line);
-                if ($line !== '') {
+                if (!$this->isBlankImportLine($line)) {
                     $lines[] = $line;
                 }
             }

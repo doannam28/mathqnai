@@ -259,7 +259,7 @@ class QuestionController extends BaseAdminController
         $html .= '<div class="box-header with-border"><h3 class="box-title">Import câu hỏi từ file</h3></div>';
         $html .= '<div class="box-body">';
         $html .= '<p class="text-muted">Hỗ trợ <strong>.pdf</strong> và <strong>.docx</strong>.</p>';
-        $html .= '<p class="text-muted">Trong form này, danh mục toán, kiểu câu hỏi, level và result đều không bắt buộc. Nếu bỏ trống, hệ thống sẽ tự gán mặc định để giáo viên sửa sau.</p>';
+        $html .= '<p class="text-muted">Trong form này, danh mục toán, kiểu câu hỏi, học kỳ, level và result đều không bắt buộc. Nếu bỏ trống, hệ thống sẽ tự gán mặc định để giáo viên sửa sau.</p>';
 
         if (!empty($message)) {
             $html .= '<div class="alert alert-success d-flex align-items-center justify-content-between gap-3">';
@@ -335,8 +335,28 @@ class QuestionController extends BaseAdminController
         $html .= '</div>';
         $html .= '</div>';
 
+        $html .= '<div class="row">';
+        $html .= '<div class="col-md-6">';
+        $html .= '<div class="form-group">';
+        $html .= '<label>Học kỳ</label>';
+        $html .= '<select name="hocky" class="form-control">';
+        $html .= '<option value="">-- Không chọn --</option>';
+        $semesters = [
+            0 => 'Không học kỳ',
+            1 => 'Học kỳ I',
+            2 => 'Học kỳ II',
+        ];
+        foreach ($semesters as $value => $label) {
+            $selected = (string) old('hocky') === (string) $value ? ' selected' : '';
+            $html .= '<option value="' . e((string) $value) . '"' . $selected . '>' . e($label) . '</option>';
+        }
+        $html .= '</select>';
+        $html .= '</div>';
+        $html .= '</div>';
+        $html .= '</div>';
+
         $html .= '<div class="alert alert-info">';
-        $html .= '<strong>Lưu ý:</strong>  </br> - Ưu tiên file docx và các câu theo kiểu "Câu 1", "Câu 2" rồi xuống dòng mới đến nội dung câu hỏi. </br> - Giữa các câu cần 1 dòng trống để tách biệt.  </br> - Nếu công thức toán học quá phức tạp hệ thống có thể không chuyển đúng thì hãy sửa lại riêng câu đó dùng ảnh hoặc sửa trong "∑ Công thức toán" của trình soạn thảo.';
+        $html .= '<strong>Lưu ý:</strong>  </br> - Ưu tiên file docx và các câu theo kiểu "Câu 1", "Câu 2" rồi xuống dòng mới đến nội dung câu hỏi. </br> - Dòng trống giữa các câu (kể cả nhiều dòng) sẽ được bỏ qua, không đưa vào nội dung câu hỏi.  </br> - Nếu công thức toán học quá phức tạp hệ thống có thể không chuyển đúng thì hãy sửa lại riêng câu đó dùng ảnh hoặc sửa trong "∑ Công thức toán" của trình soạn thảo.';
         $html .= '</div>';
 
         $html .= '<div class="form-group">';
@@ -399,10 +419,15 @@ class QuestionController extends BaseAdminController
         $catId = Request::input('cat_id');
         $type = Request::input('type');
         $level = Request::input('level');
+        $hocky = Request::input('hocky');
 
         $catId = $catId === null || $catId === '' ? null : (int) $catId;
         $type = $type === null || $type === '' ? 0 : (int) $type;
         $level = $level === null || $level === '' ? 0 : (int) $level;
+        $hocky = $hocky === null || $hocky === '' ? 0 : (int) $hocky;
+        if (!in_array($hocky, [0, 1, 2], true)) {
+            $hocky = 0;
+        }
 
         $nextOrder = (int) (Question::query()->max('order') ?? 0);
         $createdCount = 0;
@@ -412,6 +437,7 @@ class QuestionController extends BaseAdminController
             $question->title = 'Câu ' . ($index + 1);
             $question->order = $nextOrder + $index + 1;
             $question->level = $level;
+            $question->hocky = $hocky;
             $question->cat_id = $catId;
             $question->type = $type;
             $question->content = $importer->renderQuestionBlockHtml($block['lines'] ?? []);
